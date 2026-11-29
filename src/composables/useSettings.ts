@@ -1,7 +1,7 @@
 import { reactive } from 'vue'
 
 const settings = reactive({
-  supabaseUrl: 'https://wyhpcfjtmtitorinkevj.supabase.co',
+  supabaseUrl: new URL(import.meta.env.VITE_AHA_ALIYUN_SUPABASE_URL).origin,
   supabaseKey: '',
   kimiKey: '',
   tableSuffix: '',

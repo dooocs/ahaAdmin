@@ -1,11 +1,17 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js'
 import { ref, shallowRef } from 'vue'
+import { readSupabaseConfig } from './supabaseConfig'
 
-const SUPABASE_URL = 'https://wyhpcfjtmtitorinkevj.supabase.co'
-const SUPABASE_ANON_KEY = 'sb_publishable_Mhngg1gf4z4dkj-xh5TsMg_Pz3crwfo'
-const ALLOWED_USERS: string[] = ['dooocs', 'walihome']
+const {
+  url: SUPABASE_URL, key: SUPABASE_ANON_KEY, allowedUserIds, storageKey
+} = readSupabaseConfig({
+  VITE_AHA_ALIYUN_SUPABASE_URL: import.meta.env.VITE_AHA_ALIYUN_SUPABASE_URL,
+  VITE_AHA_ALIYUN_SUPABASE_PUBLISHABLE_KEY: import.meta.env.VITE_AHA_ALIYUN_SUPABASE_PUBLISHABLE_KEY,
+  VITE_AHA_ALIYUN_SUPABASE_ANON_KEY: import.meta.env.VITE_AHA_ALIYUN_SUPABASE_ANON_KEY,
+  VITE_AHA_ALIYUN_ADMIN_USER_IDS: import.meta.env.VITE_AHA_ALIYUN_ADMIN_USER_IDS,
+})
 
-const supabaseRef = shallowRef<SupabaseClient>(createClient(SUPABASE_URL, SUPABASE_ANON_KEY))
+const supabaseRef = shallowRef<SupabaseClient>(createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { storageKey } }))
 
 const authLoading = ref(true)
 const isLoggedIn = ref(false)
@@ -14,7 +20,7 @@ const authBusy = ref(false)
 const authError = ref('')
 
 function clearStaleAuth() {
-  Object.keys(localStorage).filter(k => k.startsWith('sb-')).forEach(k => localStorage.removeItem(k))
+  Object.keys(localStorage).filter(k => k === storageKey || k.startsWith(storageKey + '-')).forEach(k => localStorage.removeItem(k))
 }
 
 ;(function preCheck() {
@@ -28,14 +34,13 @@ function clearStaleAuth() {
       }
     } catch (_) {}
   }
-  const storageKey = 'sb-wyhpcfjtmtitorinkevj-auth-token'
   try {
     const raw = localStorage.getItem(storageKey)
     if (raw) {
       const stored = JSON.parse(raw)
       const expiresAt = stored?.expires_at || stored?.currentSession?.expires_at
       if (expiresAt && Date.now() / 1000 > expiresAt) {
-        Object.keys(localStorage).filter(k => k.startsWith('sb-')).forEach(k => localStorage.removeItem(k))
+        Object.keys(localStorage).filter(k => k === storageKey || k.startsWith(storageKey + '-')).forEach(k => localStorage.removeItem(k))
       }
     }
   } catch (_) {}
@@ -43,7 +48,7 @@ function clearStaleAuth() {
 
 export function useSupabase() {
   const reinit = () => {
-    supabaseRef.value = createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+    supabaseRef.value = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { storageKey } })
   }
 
   const loginWithGithub = async () => {
@@ -79,7 +84,7 @@ export function useSupabase() {
       if (session?.user) {
         const meta = session.user.user_metadata || {}
         const login = meta.user_name || meta.preferred_username || ''
-        if (ALLOWED_USERS.length > 0 && !ALLOWED_USERS.includes(login)) {
+        if (!allowedUserIds.has(session.user.id.toLowerCase())) {
           authError.value = `用户 @${login} 无权访问此系统`
           await supabaseRef.value.auth.signOut()
           isLoggedIn.value = false
@@ -107,7 +112,7 @@ export function useSupabase() {
       if (event === 'SIGNED_IN' && session?.user) {
         const meta = session.user.user_metadata || {}
         const login = meta.user_name || meta.preferred_username || ''
-        if (ALLOWED_USERS.length > 0 && !ALLOWED_USERS.includes(login)) {
+        if (!allowedUserIds.has(session.user.id.toLowerCase())) {
           authError.value = `用户 @${login} 无权访问此系统`
           supabaseRef.value.auth.signOut()
           isLoggedIn.value = false
