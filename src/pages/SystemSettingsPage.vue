@@ -1,41 +1,23 @@
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import { useSupabase } from '@/composables/useSupabase'
 import { useToast } from '@/composables/useToast'
-import ToggleSwitch from '@/components/ToggleSwitch.vue'
 import ModalWrapper from '@/components/ModalWrapper.vue'
 
 const { supabase } = useSupabase()
 const { showToast } = useToast()
 
 const subTab = ref('params')
-const loading = reactive({ pipelineParams: false, displayMetrics: false, fetchRules: false })
+const loading = reactive({ pipelineParams: false, displayMetrics: false })
 
 const pipelineParams = ref<any[]>([])
 const displayMetricsConfigs = ref<any[]>([])
-const contentFetchRules = ref<any[]>([])
 
 const ppModal = reactive({ show: false, isNew: true, valueStr: '', form: { key: '', value: null as any, description: '' } })
 const dmModal = reactive({ show: false, isNew: true, metricsJson: '[]', jsonError: '', form: { id: null as any, content_type: '', metrics: [] as any[] } })
-const frModal = reactive({ show: false, isNew: true, form: { id: null as any, rule_type: 'skip_domain', value: '', enabled: true } })
-
-const ruleTypeLabels: Record<string, string> = {
-  skip_domain: '跳过域名',
-  fetch_fulltext_tag: '全文抓取',
-}
-
-const frGrouped = computed(() => {
-  const groups: Record<string, any[]> = {}
-  for (const fr of contentFetchRules.value) {
-    if (!groups[fr.rule_type]) groups[fr.rule_type] = []
-    groups[fr.rule_type].push(fr)
-  }
-  return groups
-})
-
 async function loadPipelineParams() {
   loading.pipelineParams = true
-  try { const { data, error } = await supabase.value.from('pipeline_params').select('*').order('key'); if (error) throw error; pipelineParams.value = data || [] }
+  try { const { data, error } = await supabase.value.from('pipeline_params').select('*').order('key'); if (error) throw error; pipelineParams.value = (data || []).filter(p => !['scraper_timeout','link_check_max_workers','fetch_content_max_workers','fetch_content_timeout','fetch_window_hours'].includes(p.key)) }
   catch (e: any) { showToast(e.message) } finally { loading.pipelineParams = false }
 }
 
@@ -43,12 +25,6 @@ async function loadDisplayMetrics() {
   loading.displayMetrics = true
   try { const { data, error } = await supabase.value.from('display_metrics_configs').select('*').order('content_type'); if (error) throw error; displayMetricsConfigs.value = data || [] }
   catch (e: any) { showToast(e.message) } finally { loading.displayMetrics = false }
-}
-
-async function loadFetchRules() {
-  loading.fetchRules = true
-  try { const { data, error } = await supabase.value.from('content_fetch_rules').select('*').order('rule_type').order('value'); if (error) throw error; contentFetchRules.value = data || [] }
-  catch (e: any) { showToast(e.message) } finally { loading.fetchRules = false }
 }
 
 function createPP() { ppModal.isNew = true; ppModal.form = { key: '', value: null, description: '' }; ppModal.valueStr = ''; ppModal.show = true }
@@ -83,24 +59,6 @@ async function deleteDM(dm: any) {
   try { const { error } = await supabase.value.from('display_metrics_configs').delete().eq('id', dm.id); if (error) throw error; showToast('已删除'); await loadDisplayMetrics() } catch (e: any) { showToast(e.message) }
 }
 
-function createFR() { frModal.isNew = true; frModal.form = { id: null, rule_type: 'skip_domain', value: '', enabled: true }; frModal.show = true }
-function editFR(fr: any) { frModal.isNew = false; frModal.form = { ...fr }; frModal.show = true }
-async function saveFR() {
-  const f = frModal.form; const payload = { rule_type: f.rule_type, value: f.value, enabled: f.enabled }
-  try {
-    if (frModal.isNew) { const { error } = await supabase.value.from('content_fetch_rules').insert([payload]); if (error) throw error; showToast('规则已创建') }
-    else { const { error } = await supabase.value.from('content_fetch_rules').update(payload).eq('id', f.id); if (error) throw error; showToast('规则已更新') }
-    frModal.show = false; await loadFetchRules()
-  } catch (e: any) { showToast(e.message) }
-}
-async function toggleFREnabled(fr: any) {
-  try { const { error } = await supabase.value.from('content_fetch_rules').update({ enabled: !fr.enabled }).eq('id', fr.id); if (error) throw error; fr.enabled = !fr.enabled } catch (e: any) { showToast(e.message) }
-}
-async function deleteFR(fr: any) {
-  if (!confirm(`确定要删除规则 "${fr.value}" 吗？`)) return
-  try { const { error } = await supabase.value.from('content_fetch_rules').delete().eq('id', fr.id); if (error) throw error; showToast('已删除'); await loadFetchRules() } catch (e: any) { showToast(e.message) }
-}
-
 function formatValue(val: any): string {
   if (val === null || val === undefined) return '-'
   if (typeof val === 'object') return JSON.stringify(val)
@@ -111,7 +69,7 @@ function isNumeric(val: any): boolean {
   return typeof val === 'number' || (typeof val === 'string' && !isNaN(Number(val)))
 }
 
-async function loadItems() { await Promise.all([loadPipelineParams(), loadDisplayMetrics(), loadFetchRules()]) }
+async function loadItems() { await Promise.all([loadPipelineParams(), loadDisplayMetrics()]) }
 defineExpose({ loadItems })
 onMounted(loadItems)
 </script>
@@ -122,7 +80,7 @@ onMounted(loadItems)
       <div class="ss-header">
         <div>
           <h2 class="text-xl font-extrabold text-text tracking-tight">系统设置</h2>
-          <p class="text-xs text-text-dim mt-1 font-mono">Pipeline 参数 / 展示指标 / 正文规则</p>
+          <p class="text-xs text-text-dim mt-1 font-mono">日报加工参数与展示指标</p>
         </div>
         <div class="ss-tab-bar">
           <div :class="['ss-tab', subTab === 'params' ? 'active' : '']" @click="subTab = 'params'">
@@ -135,11 +93,7 @@ onMounted(loadItems)
             展示指标
             <span class="ss-tab-badge">{{ displayMetricsConfigs.length }}</span>
           </div>
-          <div :class="['ss-tab', subTab === 'fetchrules' ? 'active' : '']" @click="subTab = 'fetchrules'">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-            正文规则
-            <span class="ss-tab-badge">{{ contentFetchRules.length }}</span>
-          </div>
+          <a class="ss-tab" href="https://octopus.amazingindex.com/" target="_blank" rel="noopener">Octopus 采集设置 ↗</a>
         </div>
       </div>
 
@@ -221,46 +175,6 @@ onMounted(loadItems)
           </div>
         </div>
 
-        <!-- Content Fetch Rules -->
-        <div v-if="subTab === 'fetchrules'">
-          <div class="ss-section-bar">
-            <div class="ss-section-info">
-              <span class="ss-section-title">正文补全规则</span>
-              <span class="ss-section-count">{{ contentFetchRules.length }} 项</span>
-            </div>
-            <button class="btn-new" @click="createFR">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-              新增规则
-            </button>
-          </div>
-          <div v-if="loading.fetchRules" class="flex items-center justify-center py-16"><div class="dot-flashing"></div></div>
-          <template v-else>
-            <div v-for="(rules, ruleType) in frGrouped" :key="ruleType" class="ss-fr-group">
-              <div class="ss-fr-group-header">
-                <span :class="['ss-fr-type-badge', ruleType === 'skip_domain' ? 'ss-fr-skip' : 'ss-fr-fetch']">
-                  {{ ruleTypeLabels[ruleType as string] || ruleType }}
-                </span>
-                <span class="ss-fr-group-count">{{ rules.length }}</span>
-              </div>
-              <div class="ss-fr-grid">
-                <div v-for="fr in rules" :key="fr.id" :class="['ss-fr-card', !fr.enabled ? 'disabled' : '']">
-                  <div class="ss-fr-top">
-                    <div class="ss-fr-value">{{ fr.value }}</div>
-                    <ToggleSwitch :model-value="fr.enabled" @update:model-value="toggleFREnabled(fr)" />
-                  </div>
-                  <div class="ss-fr-actions">
-                    <button class="ss-act-btn" @click="editFR(fr)">
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-                    </button>
-                    <button class="ss-act-btn ss-act-danger" @click="deleteFR(fr)">
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </template>
-        </div>
       </div>
     </div>
 
@@ -307,31 +221,6 @@ onMounted(loadItems)
       </div>
     </ModalWrapper>
 
-    <!-- Fetch Rule Modal -->
-    <ModalWrapper :show="frModal.show" width="420px" @close="frModal.show = false">
-      <div class="modal-title">{{ frModal.isNew ? '新增规则' : '编辑规则' }}</div>
-      <div class="modal-form">
-        <div class="form-group">
-          <label class="form-label">规则类型</label>
-          <select v-model="frModal.form.rule_type" class="form-select">
-            <option value="skip_domain">skip_domain</option>
-            <option value="fetch_fulltext_tag">fetch_fulltext_tag</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label class="form-label">值</label>
-          <input v-model="frModal.form.value" type="text" class="form-input" placeholder="如 example.com">
-        </div>
-        <div class="form-toggle-row">
-          <span class="form-toggle-label">启用</span>
-          <ToggleSwitch v-model="frModal.form.enabled" />
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button @click="frModal.show = false" class="btn-secondary">取消</button>
-        <button @click="saveFR" class="btn-primary">{{ frModal.isNew ? '创建' : '保存' }}</button>
-      </div>
-    </ModalWrapper>
   </div>
 </template>
 
@@ -434,32 +323,4 @@ onMounted(loadItems)
   background: var(--surface2); padding: 1px 5px; border-radius: 4px; border: 1px solid var(--border);
 }
 
-/* Fetch Rules */
-.ss-fr-group { margin-bottom: 20px; }
-.ss-fr-group-header {
-  display: flex; align-items: center; gap: 8px; margin-bottom: 10px;
-}
-.ss-fr-type-badge {
-  font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 8px;
-}
-.ss-fr-skip { background: rgba(245, 166, 35, 0.1); border: 1px solid rgba(245, 166, 35, 0.25); color: var(--orange); }
-.ss-fr-fetch { background: var(--green-glow); border: 1px solid rgba(62, 207, 142, 0.25); color: var(--green); }
-.ss-fr-group-count {
-  font-size: 10px; font-family: var(--mono); color: var(--text-dim);
-  background: var(--surface2); border: 1px solid var(--border); padding: 1px 6px; border-radius: 10px;
-}
-
-.ss-fr-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px;
-}
-.ss-fr-card {
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: 10px; padding: 12px 14px; transition: all 0.2s;
-  display: flex; flex-direction: column; gap: 8px;
-}
-.ss-fr-card:hover { border-color: var(--border-bright); }
-.ss-fr-card.disabled { opacity: 0.5; }
-.ss-fr-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.ss-fr-value { font-size: 13px; font-weight: 600; color: var(--text); font-family: var(--mono); word-break: break-all; }
-.ss-fr-actions { display: flex; gap: 4px; }
 </style>

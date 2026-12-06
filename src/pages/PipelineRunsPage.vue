@@ -24,6 +24,7 @@ async function loadItems() {
 
 async function selectRun(pr: any) {
   selectedRun.value = pr; loading.scraperRuns = true; scraperRuns.value = []
+  if (pr.stats?.collection_status) { loading.scraperRuns = false; return }
   try {
     const { data, error } = await supabase.value.from('scraper_runs').select('*').eq('pipeline_run_id', pr.id).order('started_at')
     if (error) throw error; scraperRuns.value = data || []
@@ -41,7 +42,7 @@ onMounted(loadItems)
       <div class="flex items-center justify-between px-7 py-5 border-b border-border bg-surface">
         <div>
           <h2 class="text-xl font-extrabold text-text tracking-tight">Pipeline 运行监控</h2>
-          <p class="text-xs text-text-dim mt-1 font-mono">pipeline_runs + scraper_runs (只读)</p>
+          <p class="text-xs text-text-dim mt-1 font-mono">日报输入、加工和发布记录</p>
         </div>
         <button class="btn-secondary" @click="loadItems">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
@@ -99,14 +100,20 @@ onMounted(loadItems)
             <div v-if="selectedRun.stats" class="content-block">
               <div class="block-label">统计数据</div>
               <div class="grid grid-cols-5 gap-3">
-                <div v-for="(val, key) in selectedRun.stats" :key="key" class="qa-score-card">
+                <div v-for="(val, key) in Object.fromEntries(Object.entries(selectedRun.stats).filter(([, v]) => typeof v === 'number'))" :key="key" class="qa-score-card">
                   <div class="score-label">{{ key }}</div>
                   <div class="score-val" style="font-size:24px; color:var(--text)">{{ val }}</div>
                 </div>
               </div>
             </div>
-            <div class="content-block">
-              <div class="block-label">Scraper 运行明细 ({{ scraperRuns.length }})</div>
+            <div v-if="selectedRun.stats?.collection_status" class="content-block">
+              <div class="block-label">Octopus 采集批次 · {{ selectedRun.stats.collection_status }}</div>
+              <p v-if="selectedRun.stats.octopus_run_id" class="font-mono text-xs">{{ selectedRun.stats.octopus_run_id }}</p>
+              <p v-if="selectedRun.stats.failed_channels?.length" class="text-xs text-orange mt-2">采集失败渠道 · {{ selectedRun.stats.failed_channels.join('、') }}</p>
+              <a href="https://octopus.amazingindex.com/" target="_blank" rel="noopener" class="btn-secondary mt-2">查看采集记录 ↗</a>
+            </div>
+            <div v-else class="content-block">
+              <div class="block-label">历史采集明细 ({{ scraperRuns.length }})</div>
               <div v-if="loading.scraperRuns" class="text-center py-4 text-text-muted text-xs">加载中...</div>
               <table v-else-if="scraperRuns.length" class="w-full text-xs" style="border-collapse:separate; border-spacing:0 4px;">
                 <thead><tr class="text-left text-text-dim text-[10px] uppercase tracking-wider font-mono"><th class="px-3 pb-1">Scraper</th><th class="px-3 pb-1">类型</th><th class="px-3 pb-1">状态</th><th class="px-3 pb-1">抓取</th><th class="px-3 pb-1">入库</th><th class="px-3 pb-1">耗时</th><th class="px-3 pb-1">错误</th></tr></thead>

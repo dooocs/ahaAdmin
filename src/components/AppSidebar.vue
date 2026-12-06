@@ -32,7 +32,7 @@ const tabs = [
     { key: 'subjects', label: 'Subject 审核', icon: 'spark' },
   ]},
   { section: '配置管理', items: [
-    { key: 'scrapers', label: '数据源管理', icon: 'globe', countProp: 'scraperCount' },
+    { key: 'scrapers', label: '日报订阅', icon: 'globe', countProp: 'scraperCount' },
     { key: 'prompts', label: 'Prompt 管理', icon: 'grid', countProp: 'promptCount' },
     { key: 'ranking', label: '排序规则', icon: 'hash' },
     { key: 'cfgsettings', label: '系统设置', icon: 'gear' },

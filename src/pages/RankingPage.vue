@@ -16,7 +16,7 @@ const tagSlotConfigs = ref<any[]>([])
 const scraperConfigs = ref<any[]>([])
 
 const sortedRankGroups = computed(() => [...rankGroupConfigs.value].sort((a, b) => a.sort_order - b.sort_order))
-const availableSourceNames = computed(() => scraperConfigs.value.map(s => s.name).filter(n => !(rgModal.form.source_names || []).includes(n)))
+const availableSourceNames = computed(() => Array.from(new Set(scraperConfigs.value.map(s => s.source_name))).filter(n => !(rgModal.form.source_names || []).includes(n)))
 
 const groupStats = computed(() => ({
   total: rankGroupConfigs.value.length,
@@ -53,7 +53,7 @@ async function loadTagSlots() {
 }
 
 async function loadScrapers() {
-  try { const { data } = await supabase.value.from('scraper_configs').select('name').order('name'); scraperConfigs.value = data || [] } catch (_) {}
+  try { const { data } = await supabase.value.from('sync_daily_sources').select('source_name').order('source_name'); scraperConfigs.value = data || [] } catch (_) {}
 }
 
 function createRG() { rgModal.isNew = true; rgModal.form = { id: null, group_name: '', source_names: [], limit: 5, must_include: false, sort_order: 10, enabled: true }; rgModal.show = true }

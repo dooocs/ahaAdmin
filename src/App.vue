@@ -111,7 +111,7 @@ onMounted(async () => {
       :raw-count="0"
       :processed-count="0"
       :display-count="0"
-      :scraper-count="0"
+      :scraper-count="scrapersPage?.enabledCount || 0"
       :prompt-count="0"
       @env-change="handleEnvChange"
       @open-settings="showSettings = true"
