@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useSupabase } from '@/composables/useSupabase'
 import { useToast } from '@/composables/useToast'
 import ModalWrapper from '@/components/ModalWrapper.vue'
@@ -21,6 +21,7 @@ interface Channel {
   priority: number
   enabled: boolean
   collection_schedule: string | null
+  archived_at: string | null
 }
 const { supabase } = useSupabase()
 const { showToast } = useToast()
@@ -33,8 +34,10 @@ const search = ref('')
 const filter = ref('all')
 const draft = ref<Subscription | null>(null)
 const existing = computed(() => new Map(subscriptions.value.map(s => [s.sub_source_type, s])))
-const enabledCount = computed(() => subscriptions.value.filter(s => s.enabled).length)
-const rows = computed(() => channels.value.map(channel => {
+const enabledCount = computed(() => channels.value.filter(c => !c.archived_at && existing.value.get(c.sub_source_type)?.enabled).length)
+const emit = defineEmits<{ count: [value: number] }>()
+watch(enabledCount, value => emit('count', value))
+const rows = computed(() => channels.value.filter(c => !c.archived_at || existing.value.has(c.sub_source_type)).map(channel => {
   const subscription = existing.value.get(channel.sub_source_type) || {
     sub_source_type: channel.sub_source_type, source_name: channel.name, source_type: channel.source_type,
     content_type: channel.item_type, source_tag: channel.sub_source_type, priority: channel.priority, enabled: false
@@ -50,8 +53,8 @@ async function loadItems() {
   error.value = ''
   try {
     const [catalog, sources] = await Promise.all([
-      supabase.value.from('octp_scraper_configs').select('sub_source_type,name,source_type,item_type,priority,enabled,collection_schedule')
-        .is('archived_at', null).order('priority').order('sub_source_type'),
+      supabase.value.from('octp_scraper_configs').select('sub_source_type,name,source_type,item_type,priority,enabled,collection_schedule,archived_at')
+        .order('priority').order('sub_source_type'),
       supabase.value.from('sync_daily_sources').select('*').order('priority')
     ])
     if (catalog.error) throw catalog.error
@@ -79,7 +82,7 @@ async function save(source: Subscription, toggle = false) {
   } catch (e: any) { showToast(e.message) }
   finally { saving.value = false }
 }
-defineExpose({ loadItems, enabledCount })
+defineExpose({ loadItems })
 onMounted(loadItems)
 </script>
 
@@ -107,10 +110,10 @@ onMounted(loadItems)
           <thead class="text-text-dim text-xs"><tr><th>Octopus 渠道</th><th>采集状态</th><th>日报来源名</th><th>内容类型</th><th>日报订阅</th><th></th></tr></thead>
           <tbody><tr v-for="{channel, subscription} in rows" :key="channel.sub_source_type">
             <td><strong>{{ channel.name }}</strong><small>{{ channel.sub_source_type }}</small></td>
-            <td>{{ !channel.enabled ? '已停采' : channel.collection_schedule === 'daily' ? '每日采集' : '其他批次' }}</td>
+            <td>{{ channel.archived_at ? '已归档' : !channel.enabled ? '已停采' : channel.collection_schedule === 'daily' ? '每日采集' : '其他批次' }}</td>
             <td>{{ subscription.source_name }}</td><td class="font-mono">{{ subscription.content_type }}</td>
             <td><button type="button" role="switch" :aria-checked="subscription.enabled" :aria-label="channel.name + ' 日报订阅'"
-              :disabled="saving" :class="['toggle-sub', { active: subscription.enabled }]"
+              :disabled="saving || Boolean(channel.archived_at && !subscription.enabled)" :class="['toggle-sub', { active: subscription.enabled }]"
               @click="save({...subscription, enabled: !subscription.enabled}, true)">{{ subscription.enabled ? '已订阅' : '未订阅' }}</button></td>
             <td><button class="btn-secondary" :disabled="saving" @click="draft = {...subscription}">编辑</button></td>
           </tr></tbody>
@@ -125,7 +128,7 @@ onMounted(loadItems)
           <label class="form-label">日报来源名<input required v-model.trim="draft.source_name" class="form-input"></label>
           <label class="form-label">来源类型<input required v-model.trim="draft.source_type" class="form-input"></label>
           <label class="form-label">内容类型<input required v-model.trim="draft.content_type" class="form-input"></label>
-          <label class="form-label">来源标签<input v-model.trim="draft.source_tag" class="form-input"></label>
+          <label class="form-label">备用来源标签（采集记录无标签时使用）<input v-model.trim="draft.source_tag" class="form-input"></label>
           <label class="form-label">同一链接的来源优先级（数值越小越优先）<input type="number" required step="1" v-model.number="draft.priority" class="form-input"></label>
         </div>
         <div class="modal-footer"><button type="button" class="btn-secondary" @click="draft = null">取消</button><button class="btn-primary" :disabled="saving">保存</button></div>

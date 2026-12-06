@@ -74,7 +74,7 @@ function handleSaveSettings() {
 const rawItems = ref<any[]>([])
 const processedItems = ref<any[]>([])
 const displayItems = ref<any[]>([])
-const scraperConfigs = ref<any[]>([])
+const subscribedSourceCount = ref(0)
 const promptTemplates = ref<any[]>([])
 
 onMounted(async () => {
@@ -111,7 +111,7 @@ onMounted(async () => {
       :raw-count="0"
       :processed-count="0"
       :display-count="0"
-      :scraper-count="scrapersPage?.enabledCount || 0"
+      :scraper-count="subscribedSourceCount"
       :prompt-count="0"
       @env-change="handleEnvChange"
       @open-settings="showSettings = true"
@@ -123,7 +123,7 @@ onMounted(async () => {
       <ItemsContentPage v-if="currentTab === 'content'" ref="contentPage" />
       <DisplayItemsPage v-if="currentTab === 'display'" ref="displayPage" />
       <QaPage v-if="currentTab === 'qa'" ref="qaPage" />
-      <ScrapersPage v-if="currentTab === 'scrapers'" ref="scrapersPage" />
+      <ScrapersPage v-if="currentTab === 'scrapers'" ref="scrapersPage" @count="subscribedSourceCount = $event" />
       <PromptsPage v-if="currentTab === 'prompts'" ref="promptsPage" />
       <RankingPage v-if="currentTab === 'ranking'" ref="rankingPage" />
       <SubjectCandidatesPage v-if="currentTab === 'subjects'" ref="subjectCandidatesPage" />
