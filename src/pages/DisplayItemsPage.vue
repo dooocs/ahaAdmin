@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, shallowRef, watch, onMounted } from 'vue'
 import { useSupabase } from '@/composables/useSupabase'
 import { useSettings } from '@/composables/useSettings'
 import { useToast } from '@/composables/useToast'
@@ -7,6 +7,9 @@ import { useSourceFilter } from '@/composables/useSourceFilter'
 import DateNavigator from '@/components/DateNavigator.vue'
 import SourceFilter from '@/components/SourceFilter.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ItemEnrichmentPanel, { type EnrichmentRow } from '@/components/ItemEnrichmentPanel.vue'
+
+const props = defineProps<{ focusDate?: string }>()
 
 const { supabase } = useSupabase()
 const { settings } = useSettings()
@@ -14,13 +17,47 @@ const { showToast } = useToast()
 
 const items = ref<any[]>([])
 const selectedItem = ref<any>(null)
+const selectedEnrichments = shallowRef<EnrichmentRow[]>([])
+const loadingEnrichments = ref(false)
+const archiveRecord = ref<any>(null)
 const loading = ref(false)
-const date = ref('')
+const date = ref(props.focusDate || '')
 
 const { activeSources, dynamicSourceOptions, filteredItems, toggleSource, toggleAllSources, syncSources } = useSourceFilter(items)
 
+watch(
+  () => props.focusDate,
+  (nextDate) => {
+    if (nextDate && nextDate !== date.value) {
+      date.value = nextDate
+      void loadItems()
+    }
+  },
+)
+
+watch(selectedItem, async (newVal) => {
+  if (!newVal) {
+    selectedEnrichments.value = []
+    return
+  }
+  loadingEnrichments.value = true
+  try {
+    const { data, error } = await supabase.value
+      .from(`item_enrichments${settings.tableSuffix}`)
+      .select('enrichment_type, enricher_name, data')
+      .eq('item_id', newVal.processed_item_id)
+      .eq('snapshot_date', newVal.snapshot_date)
+    selectedEnrichments.value = error ? [] : ((data || []) as EnrichmentRow[])
+  } catch {
+    selectedEnrichments.value = []
+  } finally {
+    loadingEnrichments.value = false
+  }
+})
+
 async function loadItems() {
   loading.value = true
+  archiveRecord.value = null
   try {
     if (!date.value) {
       const { data: latest } = await supabase.value
@@ -34,6 +71,15 @@ async function loadItems() {
     if (date.value) query = query.eq('snapshot_date', date.value)
     const { data, error } = await query
     if (error) throw error
+
+    if (date.value && !settings.isTest) {
+      const { data: arch } = await supabase.value
+        .from('daily_archives')
+        .select('snapshot_date, item_count, aha_score, aha_delta, percentile_tier')
+        .eq('snapshot_date', date.value)
+        .maybeSingle()
+      archiveRecord.value = arch || null
+    }
 
     if (data && data.length > 0) {
       const itemIds = data.map((item: any) => item.processed_item_id)
@@ -76,6 +122,17 @@ onMounted(loadItems)
         <div class="list-search">
           <DateNavigator v-model="date" @change="loadItems" />
         </div>
+        <div v-if="date && !settings.isTest" class="px-3 py-2 border-b border-border flex items-center justify-between text-[11px] font-mono">
+          <span v-if="archiveRecord" class="flex items-center gap-1.5">
+            <span
+              :class="['card-tag', archiveRecord.item_count === items.length ? 'tag-done' : 'tag-pending']"
+            >
+              {{ archiveRecord.item_count === items.length ? '已归档校验' : `归档差异 (${archiveRecord.item_count}/${items.length})` }}
+            </span>
+          </span>
+          <span v-else class="text-text-dim">未找到当日归档</span>
+          <span v-if="archiveRecord?.aha_score != null" class="text-text-muted">AHA {{ archiveRecord.aha_score }}</span>
+        </div>
         <div class="item-list">
           <div
             v-for="item in filteredItems"
@@ -89,7 +146,7 @@ onMounted(loadItems)
             </div>
             <div class="card-preview">{{ item.summary }}</div>
             <div class="card-meta">
-              <div class="meta-pill"><div class="dot-live"></div><span class="live-label">线上</span></div>
+              <div class="meta-pill"><div class="dot-live"></div><span class="live-label">{{ settings.isTest ? '测试' : '线上' }}</span></div>
               <div class="meta-pill">AHA {{ item.aha_index }}</div>
               <div class="meta-pill" title="曝光">👁 {{ item.impressions || 0 }}</div>
               <div class="meta-pill" title="点击">🖱 {{ item.clicks || 0 }}</div>
@@ -106,6 +163,8 @@ onMounted(loadItems)
           <div class="divider-v"></div>
           <div class="mini-stat">AHA <span class="mini-stat-val" style="color:var(--green)">{{ selectedItem.aha_index }}</span></div>
           <div class="divider-v"></div>
+          <div class="mini-stat">来源 <span class="mini-stat-val">{{ selectedItem.source_name || '-' }}</span></div>
+          <div class="divider-v"></div>
           <div class="mini-stat">日期 <span class="mini-stat-val">{{ selectedItem.snapshot_date }}</span></div>
         </div>
         <div class="detail-header">
@@ -114,8 +173,16 @@ onMounted(loadItems)
             <span class="card-tag tag-done">展示中</span>
           </div>
           <div class="detail-actions">
-            <button class="btn-secondary">调整排序</button>
-            <button class="btn-primary">查看原文</button>
+            <a
+              v-if="selectedItem.original_url"
+              :href="selectedItem.original_url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn-primary"
+              style="text-decoration:none; display:inline-flex; align-items:center; gap:6px;"
+            >
+              查看原文 ↗
+            </a>
           </div>
         </div>
         <div class="detail-body">
@@ -136,6 +203,11 @@ onMounted(loadItems)
               </div>
             </div>
           </div>
+          <ItemEnrichmentPanel
+            :rows="selectedEnrichments"
+            :fallback-enrichment="selectedItem.extra?.enrichment"
+            :loading="loadingEnrichments"
+          />
           <div class="content-block">
             <div class="block-label">专家洞察</div>
             <div class="block-text italic text-text-dim">"{{ selectedItem.expert_insight || '暂无专家洞察' }}"</div>

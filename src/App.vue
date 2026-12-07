@@ -17,6 +17,8 @@ import RawItemsPage from '@/pages/RawItemsPage.vue'
 import ProcessedItemsPage from '@/pages/ProcessedItemsPage.vue'
 import ItemsContentPage from '@/pages/ItemsContentPage.vue'
 import DisplayItemsPage from '@/pages/DisplayItemsPage.vue'
+import DailyArchivesPage from '@/pages/DailyArchivesPage.vue'
+import FeedPostsPage from '@/pages/FeedPostsPage.vue'
 import QaPage from '@/pages/QaPage.vue'
 import ScrapersPage from '@/pages/ScrapersPage.vue'
 import PromptsPage from '@/pages/PromptsPage.vue'
@@ -33,6 +35,7 @@ const currentTab = ref('octp-configs')
 const showSettings = ref(false)
 const octopusLogFocusDate = ref('')
 const octopusLogFocusRunId = ref('')
+const displayFocusDate = ref('')
 
 const octopusConfigsPage = ref<InstanceType<typeof OctopusConfigsPage>>()
 const octopusObservationsPage = ref<InstanceType<typeof OctopusObservationsPage>>()
@@ -42,6 +45,8 @@ const rawPage = ref<InstanceType<typeof RawItemsPage>>()
 const processedPage = ref<InstanceType<typeof ProcessedItemsPage>>()
 const contentPage = ref<InstanceType<typeof ItemsContentPage>>()
 const displayPage = ref<InstanceType<typeof DisplayItemsPage>>()
+const archivesPage = ref<InstanceType<typeof DailyArchivesPage>>()
+const feedPostsPage = ref<InstanceType<typeof FeedPostsPage>>()
 const qaPage = ref<InstanceType<typeof QaPage>>()
 const scrapersPage = ref<InstanceType<typeof ScrapersPage>>()
 const promptsPage = ref<InstanceType<typeof PromptsPage>>()
@@ -60,6 +65,8 @@ function reloadCurrentTab() {
     processed: () => processedPage.value?.loadItems(),
     content: () => contentPage.value?.loadItems(),
     display: () => displayPage.value?.loadItems(),
+    archives: () => archivesPage.value?.loadItems(),
+    'feed-posts': () => feedPostsPage.value?.loadItems(),
     qa: () => qaPage.value?.loadItems(),
     scrapers: () => scrapersPage.value?.loadItems(),
     prompts: () => promptsPage.value?.loadItems(),
@@ -79,6 +86,11 @@ function openOctopusRunLogs(payload: { date?: string; runId?: string }) {
   octopusLogFocusDate.value = payload.date || ''
   octopusLogFocusRunId.value = payload.runId || ''
   currentTab.value = 'octp-logs'
+}
+
+function openDisplayForDate(date: string) {
+  displayFocusDate.value = date
+  currentTab.value = 'display'
 }
 
 function handleEnvChange() {
@@ -144,7 +156,9 @@ onMounted(async () => {
       <RawItemsPage v-if="currentTab === 'raw'" ref="rawPage" />
       <ProcessedItemsPage v-if="currentTab === 'processed'" ref="processedPage" />
       <ItemsContentPage v-if="currentTab === 'content'" ref="contentPage" />
-      <DisplayItemsPage v-if="currentTab === 'display'" ref="displayPage" />
+      <DisplayItemsPage v-if="currentTab === 'display'" ref="displayPage" :focus-date="displayFocusDate" />
+      <DailyArchivesPage v-if="currentTab === 'archives'" ref="archivesPage" @open-display-date="openDisplayForDate" />
+      <FeedPostsPage v-if="currentTab === 'feed-posts'" ref="feedPostsPage" />
       <QaPage v-if="currentTab === 'qa'" ref="qaPage" />
       <ScrapersPage v-if="currentTab === 'scrapers'" ref="scrapersPage" @count="subscribedSourceCount = $event" @navigate="navigateToTab" />
       <PromptsPage v-if="currentTab === 'prompts'" ref="promptsPage" />

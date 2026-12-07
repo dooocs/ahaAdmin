@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, shallowRef, watch, onMounted } from 'vue'
 import { useSupabase } from '@/composables/useSupabase'
 import { useSettings } from '@/composables/useSettings'
 import { useToast } from '@/composables/useToast'
@@ -9,6 +9,7 @@ import { callQaLlm, loadQaPromptConfig, renderQaPrompt } from '@/composables/use
 import DateNavigator from '@/components/DateNavigator.vue'
 import SourceFilter from '@/components/SourceFilter.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ItemEnrichmentPanel, { type EnrichmentRow } from '@/components/ItemEnrichmentPanel.vue'
 
 const { supabase } = useSupabase()
 const { settings } = useSettings()
@@ -17,6 +18,8 @@ const { showToast } = useToast()
 const items = ref<any[]>([])
 const selectedItem = ref<any>(null)
 const selectedRawItem = ref<any>(null)
+const selectedEnrichments = shallowRef<EnrichmentRow[]>([])
+const loadingEnrichments = ref(false)
 const loading = ref(false)
 const qaRunning = ref(false)
 const date = ref('')
@@ -24,15 +27,30 @@ const date = ref('')
 const { activeSources, dynamicSourceOptions, filteredItems, toggleSource, toggleAllSources, syncSources } = useSourceFilter(items)
 
 watch(selectedItem, async (newVal) => {
-  if (!newVal) { selectedRawItem.value = null; return }
-  try {
-    const { data, error } = await supabase.value
-      .from(`raw_items${settings.tableSuffix}`)
-      .select('*').eq('id', newVal.item_id).single()
-    if (error) throw error
-    selectedRawItem.value = data
-  } catch (e) {
+  if (!newVal) {
     selectedRawItem.value = null
+    selectedEnrichments.value = []
+    return
+  }
+  loadingEnrichments.value = true
+  try {
+    const [rawRes, enrichRes] = await Promise.all([
+      supabase.value
+        .from(`raw_items${settings.tableSuffix}`)
+        .select('*').eq('id', newVal.item_id).single(),
+      supabase.value
+        .from(`item_enrichments${settings.tableSuffix}`)
+        .select('enrichment_type, enricher_name, data')
+        .eq('item_id', newVal.item_id)
+        .eq('snapshot_date', newVal.snapshot_date),
+    ])
+    selectedRawItem.value = rawRes.error ? null : rawRes.data
+    selectedEnrichments.value = enrichRes.error ? [] : ((enrichRes.data || []) as EnrichmentRow[])
+  } catch {
+    selectedRawItem.value = null
+    selectedEnrichments.value = []
+  } finally {
+    loadingEnrichments.value = false
   }
 })
 
@@ -118,14 +136,14 @@ onMounted(loadItems)
             <div class="card-top">
               <div class="card-title">{{ item.processed_title }}</div>
               <span
-                v-if="item.rank_action && item.rank_action !== 'selected'"
+                v-if="item.rank_action"
                 :class="['card-tag', getRankActionClass(item.rank_action)]"
               >{{ getRankActionLabel(item.rank_action) }}</span>
-              <span v-else class="card-tag tag-done">已发布</span>
+              <span v-else class="card-tag">待精排</span>
             </div>
             <div class="card-preview">{{ item.summary }}</div>
             <div class="card-meta">
-              <div class="meta-pill"><div class="dot-live"></div><span class="live-label">线上</span></div>
+              <div class="meta-pill"><div class="dot-live"></div><span class="live-label">{{ settings.isTest ? '测试' : '线上' }}</span></div>
               <div class="meta-pill">AHA {{ item.aha_index }}</div>
             </div>
           </div>
@@ -149,16 +167,18 @@ onMounted(loadItems)
         <div class="detail-header">
           <div class="detail-title-row">
             <div class="detail-title">{{ selectedItem.processed_title }}</div>
-            <span class="card-tag tag-done">已发布</span>
+            <span
+              v-if="selectedItem.rank_action"
+              :class="['card-tag', getRankActionClass(selectedItem.rank_action)]"
+            >{{ getRankActionLabel(selectedItem.rank_action) }}</span>
+            <span v-else class="card-tag">待精排</span>
           </div>
           <div class="detail-actions">
-            <a v-if="selectedRawItem?.original_url" :href="selectedRawItem.original_url" target="_blank" class="btn-secondary" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
+            <a v-if="selectedRawItem?.original_url || selectedItem.original_url" :href="selectedRawItem?.original_url || selectedItem.original_url" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
               查看原文
             </a>
-            <button class="btn-secondary">下线</button>
             <button class="btn-green" @click="submitSingleQA" :disabled="qaRunning">{{ qaRunning ? '质检中...' : '提交质检' }}</button>
-            <button class="btn-primary">发布</button>
           </div>
         </div>
         <div class="detail-body">
@@ -179,11 +199,12 @@ onMounted(loadItems)
               </div>
             </div>
           </div>
+          <ItemEnrichmentPanel :rows="selectedEnrichments" :loading="loadingEnrichments" />
           <div class="content-block">
             <div class="block-label">标题对比</div>
             <div class="mb-3">
               <div class="text-[11px] text-text-dim mb-1 font-mono uppercase tracking-wider">原始标题</div>
-              <div class="text-text-muted text-sm" style="font-family: system-ui, -apple-system, sans-serif;">{{ selectedRawItem?.title || '无' }}</div>
+              <div class="text-text-muted text-sm" style="font-family: system-ui, -apple-system, sans-serif;">{{ selectedRawItem?.title || selectedItem.raw_title || '无' }}</div>
             </div>
             <div>
               <div class="text-[11px] text-accent mb-1 font-mono uppercase tracking-wider">加工后标题</div>
@@ -201,7 +222,7 @@ onMounted(loadItems)
               <div class="block-text italic text-text-muted" style="font-family: system-ui, -apple-system, sans-serif;">"{{ selectedItem.expert_insight }}"</div>
             </div>
           </div>
-          <div class="content-block">
+          <div v-if="selectedItem.processed_content" class="content-block">
             <div class="block-label">加工后内容</div>
             <div class="block-text prose prose-invert prose-processed max-w-none" style="font-family: system-ui, -apple-system, sans-serif;" v-html="selectedItem.processed_content"></div>
           </div>
