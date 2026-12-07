@@ -148,7 +148,6 @@ onMounted(loadQaResults)
           </div>
           <div class="detail-actions">
             <button class="btn-secondary" @click="exportQA">导出结果</button>
-            <button class="btn-primary">批准发布</button>
           </div>
         </div>
         <div class="detail-body">
