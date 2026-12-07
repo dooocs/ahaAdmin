@@ -35,7 +35,7 @@ const filter = ref('all')
 const draft = ref<Subscription | null>(null)
 const existing = computed(() => new Map(subscriptions.value.map(s => [s.sub_source_type, s])))
 const enabledCount = computed(() => channels.value.filter(c => !c.archived_at && existing.value.get(c.sub_source_type)?.enabled).length)
-const emit = defineEmits<{ count: [value: number] }>()
+const emit = defineEmits<{ count: [value: number]; navigate: [tab: string] }>()
 watch(enabledCount, value => emit('count', value))
 const rows = computed(() => channels.value.filter(c => !c.archived_at || existing.value.has(c.sub_source_type)).map(channel => {
   const subscription = existing.value.get(channel.sub_source_type) || {
@@ -94,7 +94,7 @@ onMounted(loadItems)
           <h2 class="text-xl font-extrabold text-text">日报订阅</h2>
           <p class="text-xs text-text-dim mt-1">已订阅 {{ enabledCount }} 个来源 · 测试和生产日报共用此配置</p>
         </div>
-        <a class="btn-secondary" href="https://octopus.amazingindex.com/" target="_blank" rel="noopener">管理 Octopus 采集 ↗</a>
+        <button type="button" class="btn-secondary" @click="emit('navigate', 'octp-configs')">管理 Octopus 采集 →</button>
       </header>
       <div class="px-7 py-4 flex gap-3 flex-wrap">
         <input v-model="search" class="form-input max-w-xs" aria-label="搜索来源" placeholder="搜索渠道或日报来源名">

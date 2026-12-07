@@ -9,6 +9,10 @@ import AppToast from '@/components/AppToast.vue'
 import LoginScreen from '@/components/LoginScreen.vue'
 import SettingsModal from '@/components/SettingsModal.vue'
 
+import OctopusConfigsPage from '@/pages/OctopusConfigsPage.vue'
+import OctopusObservationsPage from '@/pages/OctopusObservationsPage.vue'
+import OctopusLogsPage from '@/pages/OctopusLogsPage.vue'
+import OctopusPipelinesPage from '@/pages/OctopusPipelinesPage.vue'
 import RawItemsPage from '@/pages/RawItemsPage.vue'
 import ProcessedItemsPage from '@/pages/ProcessedItemsPage.vue'
 import ItemsContentPage from '@/pages/ItemsContentPage.vue'
@@ -25,9 +29,15 @@ const { authLoading, isLoggedIn, handleAuthSession, setupAuthListener, reinit } 
 const { settings, loadSettings, saveSettings } = useSettings()
 const { showToast } = useToast()
 
-const currentTab = ref('raw')
+const currentTab = ref('octp-configs')
 const showSettings = ref(false)
+const octopusLogFocusDate = ref('')
+const octopusLogFocusRunId = ref('')
 
+const octopusConfigsPage = ref<InstanceType<typeof OctopusConfigsPage>>()
+const octopusObservationsPage = ref<InstanceType<typeof OctopusObservationsPage>>()
+const octopusLogsPage = ref<InstanceType<typeof OctopusLogsPage>>()
+const octopusPipelinesPage = ref<InstanceType<typeof OctopusPipelinesPage>>()
 const rawPage = ref<InstanceType<typeof RawItemsPage>>()
 const processedPage = ref<InstanceType<typeof ProcessedItemsPage>>()
 const contentPage = ref<InstanceType<typeof ItemsContentPage>>()
@@ -42,6 +52,10 @@ const analyticsPage = ref<InstanceType<typeof AnalyticsPage>>()
 
 function reloadCurrentTab() {
   const loaders: Record<string, () => void> = {
+    'octp-configs': () => octopusConfigsPage.value?.loadItems(),
+    'octp-observations': () => octopusObservationsPage.value?.loadItems(),
+    'octp-logs': () => octopusLogsPage.value?.loadItems(),
+    'octp-pipelines': () => octopusPipelinesPage.value?.loadItems(),
     raw: () => rawPage.value?.loadItems(),
     processed: () => processedPage.value?.loadItems(),
     content: () => contentPage.value?.loadItems(),
@@ -57,6 +71,16 @@ function reloadCurrentTab() {
   loaders[currentTab.value]?.()
 }
 
+function navigateToTab(tab: string) {
+  currentTab.value = tab
+}
+
+function openOctopusRunLogs(payload: { date?: string; runId?: string }) {
+  octopusLogFocusDate.value = payload.date || ''
+  octopusLogFocusRunId.value = payload.runId || ''
+  currentTab.value = 'octp-logs'
+}
+
 function handleEnvChange() {
   reloadCurrentTab()
 }
@@ -68,11 +92,8 @@ function handleSaveSettings() {
   reloadCurrentTab()
 }
 
-const rawItems = ref<any[]>([])
-const processedItems = ref<any[]>([])
-const displayItems = ref<any[]>([])
+const octopusConfigCount = ref(0)
 const subscribedSourceCount = ref(0)
-const promptTemplates = ref<any[]>([])
 
 onMounted(async () => {
   await handleAuthSession()
@@ -105,6 +126,7 @@ onMounted(async () => {
   <div v-else class="flex h-screen w-full overflow-hidden" style="background: var(--bg); color: var(--text); font-family: var(--sans);">
     <AppSidebar
       v-model:current-tab="currentTab"
+      :octopus-config-count="octopusConfigCount"
       :raw-count="0"
       :processed-count="0"
       :display-count="0"
@@ -115,16 +137,20 @@ onMounted(async () => {
     />
 
     <div class="main">
+      <OctopusConfigsPage v-if="currentTab === 'octp-configs'" ref="octopusConfigsPage" @count="octopusConfigCount = $event" />
+      <OctopusObservationsPage v-if="currentTab === 'octp-observations'" ref="octopusObservationsPage" />
+      <OctopusLogsPage v-if="currentTab === 'octp-logs'" ref="octopusLogsPage" :focus-date="octopusLogFocusDate" :focus-run-id="octopusLogFocusRunId" />
+      <OctopusPipelinesPage v-if="currentTab === 'octp-pipelines'" ref="octopusPipelinesPage" @navigate="navigateToTab" />
       <RawItemsPage v-if="currentTab === 'raw'" ref="rawPage" />
       <ProcessedItemsPage v-if="currentTab === 'processed'" ref="processedPage" />
       <ItemsContentPage v-if="currentTab === 'content'" ref="contentPage" />
       <DisplayItemsPage v-if="currentTab === 'display'" ref="displayPage" />
       <QaPage v-if="currentTab === 'qa'" ref="qaPage" />
-      <ScrapersPage v-if="currentTab === 'scrapers'" ref="scrapersPage" @count="subscribedSourceCount = $event" />
+      <ScrapersPage v-if="currentTab === 'scrapers'" ref="scrapersPage" @count="subscribedSourceCount = $event" @navigate="navigateToTab" />
       <PromptsPage v-if="currentTab === 'prompts'" ref="promptsPage" />
       <RankingPage v-if="currentTab === 'ranking'" ref="rankingPage" />
-      <SystemSettingsPage v-if="currentTab === 'cfgsettings'" ref="systemSettingsPage" />
-      <PipelineRunsPage v-if="currentTab === 'runs'" ref="pipelineRunsPage" />
+      <SystemSettingsPage v-if="currentTab === 'cfgsettings'" ref="systemSettingsPage" @navigate="navigateToTab" />
+      <PipelineRunsPage v-if="currentTab === 'runs'" ref="pipelineRunsPage" @open-octopus-logs="openOctopusRunLogs" />
       <AnalyticsPage v-if="currentTab === 'analytics'" ref="analyticsPage" />
     </div>
 
