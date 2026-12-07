@@ -69,6 +69,8 @@ function isNumeric(val: any): boolean {
   return typeof val === 'number' || (typeof val === 'string' && !isNaN(Number(val)))
 }
 
+const emit = defineEmits<{ navigate: [tab: string] }>()
+
 async function loadItems() { await Promise.all([loadPipelineParams(), loadDisplayMetrics()]) }
 defineExpose({ loadItems })
 onMounted(loadItems)
@@ -93,7 +95,7 @@ onMounted(loadItems)
             展示指标
             <span class="ss-tab-badge">{{ displayMetricsConfigs.length }}</span>
           </div>
-          <a class="ss-tab" href="https://octopus.amazingindex.com/" target="_blank" rel="noopener">Octopus 采集设置 ↗</a>
+          <div class="ss-tab" @click="emit('navigate', 'octp-configs')">Octopus 采集设置 →</div>
         </div>
       </div>
 

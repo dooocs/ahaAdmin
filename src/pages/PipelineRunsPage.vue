@@ -5,6 +5,8 @@ import { useToast } from '@/composables/useToast'
 import { getDuration } from '@/composables/useHelpers'
 import EmptyState from '@/components/EmptyState.vue'
 
+const emit = defineEmits<{ openOctopusLogs: [payload: { date?: string; runId?: string }] }>()
+
 const { supabase } = useSupabase()
 const { showToast } = useToast()
 
@@ -12,6 +14,14 @@ const pipelineRuns = ref<any[]>([])
 const selectedRun = ref<any>(null)
 const scraperRuns = ref<any[]>([])
 const loading = reactive({ runs: false, scraperRuns: false })
+
+function runDateStr(pr: any): string {
+  if (!pr?.started_at) return ''
+  const d = new Date(pr.started_at)
+  if (Number.isNaN(d.getTime())) return ''
+  const shanghai = new Date(d.getTime() + 8 * 60 * 60 * 1000)
+  return shanghai.toISOString().slice(0, 10)
+}
 
 async function loadItems() {
   loading.runs = true
@@ -141,7 +151,13 @@ onMounted(loadItems)
               <p v-if="selectedRun.stats?.octopus_run_id" class="font-mono text-xs mt-1">{{ selectedRun.stats.octopus_run_id }}</p>
               <p v-if="selectedRun.stats?.failed_channels?.length" class="text-xs text-orange mt-2">采集失败渠道 · {{ selectedRun.stats.failed_channels.join('、') }}</p>
               <p v-if="!selectedRun.stats?.collection_status && selectedRun.status === 'running'" class="text-xs text-text-dim mt-1">等待 Octopus 输入或运行中...</p>
-              <a href="https://octopus.amazingindex.com/" target="_blank" rel="noopener" class="btn-secondary mt-2" style="display:inline-flex;">查看采集记录 ↗</a>
+              <button
+                type="button"
+                class="btn-secondary mt-2"
+                @click="emit('openOctopusLogs', { date: runDateStr(selectedRun), runId: selectedRun.stats?.octopus_run_id })"
+              >
+                查看站内采集日志 →
+              </button>
             </div>
             <div v-else class="content-block">
               <div class="block-label">历史采集明细 ({{ scraperRuns.length }})</div>
