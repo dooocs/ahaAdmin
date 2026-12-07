@@ -5,6 +5,7 @@ import { useSettings } from '@/composables/useSettings'
 import { useToast } from '@/composables/useToast'
 import { useSourceFilter } from '@/composables/useSourceFilter'
 import { getRankActionLabel, getRankActionClass, getRankDetailLabel, filteredRankDetail } from '@/composables/useHelpers'
+import { callQaLlm, loadQaPromptConfig, renderQaPrompt } from '@/composables/useQaLlm'
 import DateNavigator from '@/components/DateNavigator.vue'
 import SourceFilter from '@/components/SourceFilter.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -64,43 +65,21 @@ async function submitSingleQA() {
   if (!selectedItem.value) return showToast('请先选择一条加工内容')
   qaRunning.value = true
   try {
-    const { data: promptData } = await supabase.value
-      .from(`prompts${settings.tableSuffix}`)
-      .select('*').eq('is_active', true).ilike('name', '%质检%').limit(1)
-
-    let promptTemplate = `请作为资深内容编辑，对以下 AI 处理后的内容进行质检。\n原始内容标题: {original_title}\n处理后标题: {processed_title}\n摘要: {summary}\nAha Index: {aha_index}\n\n请返回 JSON 格式：\n{\n  "titleScore": 1-5,\n  "summaryScore": 1-5,\n  "ahaReasonable": "偏高" | "合理" | "偏低",\n  "push": true/false,\n  "reason": "一句话理由"\n}`
-    if (promptData && promptData.length > 0) promptTemplate = promptData[0].content
+    const promptConfig = await loadQaPromptConfig(supabase.value)
 
     const item = selectedItem.value
     const rawItem = selectedRawItem.value || {}
-    const variables: Record<string, string> = {
+    const promptText = renderQaPrompt(promptConfig.template, {
       original_title: rawItem.title || item.raw_title || '',
       original_content: '',
       processed_title: item.processed_title || '',
       category: item.category || '',
       summary: item.summary || '',
       expert_insight: item.expert_insight || '',
-      aha_index: item.aha_index || ''
-    }
-    const promptText = promptTemplate.replace(/\{(\w+)\}/g, (match: string, key: string) => variables[key] !== undefined ? variables[key] : match)
-
-    if (!settings.kimiKey) throw new Error('未配置 Kimi API Key')
-    const res = await fetch('https://api.moonshot.cn/v1/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${settings.kimiKey}` },
-      body: JSON.stringify({
-        model: 'moonshot-v1-8k',
-        messages: [
-          { role: 'system', content: '你是一个资深内容编辑，请按要求进行质检并只返回 JSON 格式结果。' },
-          { role: 'user', content: promptText }
-        ],
-        response_format: { type: 'json_object' }
-      })
+      aha_index: item.aha_index ?? '',
     })
-    if (!res.ok) throw new Error(`Kimi API Error: ${res.status}`)
-    const data = await res.json()
-    const rawResponse = data.choices[0].message.content
-    const parsed = JSON.parse(rawResponse)
+
+    const { parsed, raw: rawResponse } = await callQaLlm(promptText, settings.kimiKey, promptConfig)
     const pass = parsed.titleScore >= 3 && parsed.summaryScore >= 3 && parsed.push
 
     await supabase.value.from(`qa_results${settings.tableSuffix}`).upsert({

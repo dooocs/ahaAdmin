@@ -22,9 +22,34 @@ async function loadItems() {
   finally { loading.runs = false }
 }
 
+function isOctopusRun(pr: any): boolean {
+  const stats = pr?.stats || {}
+  if (
+    stats.collection_status !== undefined ||
+    stats.octopus_run_id !== undefined ||
+    stats.handed_off !== undefined ||
+    Array.isArray(stats.failed_channels)
+  ) {
+    return true
+  }
+  if (stats.scraped !== undefined) {
+    return false
+  }
+  const snapshot = pr?.config_snapshot
+  if (snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot.scrapers)) {
+    return true
+  }
+  return false
+}
+
 async function selectRun(pr: any) {
-  selectedRun.value = pr; loading.scraperRuns = true; scraperRuns.value = []
-  if (pr.stats?.collection_status) { loading.scraperRuns = false; return }
+  selectedRun.value = pr
+  scraperRuns.value = []
+  if (isOctopusRun(pr)) {
+    loading.scraperRuns = false
+    return
+  }
+  loading.scraperRuns = true
   try {
     const { data, error } = await supabase.value.from('scraper_runs').select('*').eq('pipeline_run_id', pr.id).order('started_at')
     if (error) throw error; scraperRuns.value = data || []
@@ -73,7 +98,8 @@ onMounted(loadItems)
                 <div v-if="pr.table_suffix" class="meta-pill">suffix: {{ pr.table_suffix }}</div>
               </div>
               <div v-if="pr.stats" class="card-meta mt-1">
-                <div class="meta-pill">抓取 {{ pr.stats.scraped || 0 }}</div>
+                <div class="meta-pill" v-if="pr.stats.handed_off !== undefined || isOctopusRun(pr)">输入 {{ pr.stats.handed_off ?? 0 }}</div>
+                <div class="meta-pill" v-else>抓取 {{ pr.stats.scraped || 0 }}</div>
                 <div class="meta-pill">处理 {{ pr.stats.processed || 0 }}</div>
                 <div class="meta-pill">精排 {{ pr.stats.ranked || 0 }}</div>
                 <div class="meta-pill" v-if="pr.stats.errors">错误 <span class="text-red">{{ pr.stats.errors }}</span></div>
@@ -106,11 +132,16 @@ onMounted(loadItems)
                 </div>
               </div>
             </div>
-            <div v-if="selectedRun.stats?.collection_status" class="content-block">
-              <div class="block-label">Octopus 采集批次 · {{ selectedRun.stats.collection_status }}</div>
-              <p v-if="selectedRun.stats.octopus_run_id" class="font-mono text-xs">{{ selectedRun.stats.octopus_run_id }}</p>
-              <p v-if="selectedRun.stats.failed_channels?.length" class="text-xs text-orange mt-2">采集失败渠道 · {{ selectedRun.stats.failed_channels.join('、') }}</p>
-              <a href="https://octopus.amazingindex.com/" target="_blank" rel="noopener" class="btn-secondary mt-2">查看采集记录 ↗</a>
+            <div v-if="isOctopusRun(selectedRun)" class="content-block">
+              <div class="block-label">
+                Octopus 采集批次
+                <template v-if="selectedRun.stats?.collection_status"> · {{ selectedRun.stats.collection_status }}</template>
+              </div>
+              <p v-if="selectedRun.stats?.handed_off !== undefined" class="text-xs text-text-muted mt-1">输入条目 · {{ selectedRun.stats.handed_off }}</p>
+              <p v-if="selectedRun.stats?.octopus_run_id" class="font-mono text-xs mt-1">{{ selectedRun.stats.octopus_run_id }}</p>
+              <p v-if="selectedRun.stats?.failed_channels?.length" class="text-xs text-orange mt-2">采集失败渠道 · {{ selectedRun.stats.failed_channels.join('、') }}</p>
+              <p v-if="!selectedRun.stats?.collection_status && selectedRun.status === 'running'" class="text-xs text-text-dim mt-1">等待 Octopus 输入或运行中...</p>
+              <a href="https://octopus.amazingindex.com/" target="_blank" rel="noopener" class="btn-secondary mt-2" style="display:inline-flex;">查看采集记录 ↗</a>
             </div>
             <div v-else class="content-block">
               <div class="block-label">历史采集明细 ({{ scraperRuns.length }})</div>

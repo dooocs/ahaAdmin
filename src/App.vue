@@ -17,7 +17,6 @@ import QaPage from '@/pages/QaPage.vue'
 import ScrapersPage from '@/pages/ScrapersPage.vue'
 import PromptsPage from '@/pages/PromptsPage.vue'
 import RankingPage from '@/pages/RankingPage.vue'
-import SubjectCandidatesPage from '@/pages/SubjectCandidatesPage.vue'
 import SystemSettingsPage from '@/pages/SystemSettingsPage.vue'
 import PipelineRunsPage from '@/pages/PipelineRunsPage.vue'
 import AnalyticsPage from '@/pages/AnalyticsPage.vue'
@@ -37,7 +36,6 @@ const qaPage = ref<InstanceType<typeof QaPage>>()
 const scrapersPage = ref<InstanceType<typeof ScrapersPage>>()
 const promptsPage = ref<InstanceType<typeof PromptsPage>>()
 const rankingPage = ref<InstanceType<typeof RankingPage>>()
-const subjectCandidatesPage = ref<InstanceType<typeof SubjectCandidatesPage>>()
 const systemSettingsPage = ref<InstanceType<typeof SystemSettingsPage>>()
 const pipelineRunsPage = ref<InstanceType<typeof PipelineRunsPage>>()
 const analyticsPage = ref<InstanceType<typeof AnalyticsPage>>()
@@ -52,7 +50,6 @@ function reloadCurrentTab() {
     scrapers: () => scrapersPage.value?.loadItems(),
     prompts: () => promptsPage.value?.loadItems(),
     ranking: () => rankingPage.value?.loadItems(),
-    subjects: () => subjectCandidatesPage.value?.loadItems(),
     cfgsettings: () => systemSettingsPage.value?.loadItems(),
     runs: () => pipelineRunsPage.value?.loadItems(),
     analytics: () => analyticsPage.value?.loadItems(),
@@ -126,7 +123,6 @@ onMounted(async () => {
       <ScrapersPage v-if="currentTab === 'scrapers'" ref="scrapersPage" @count="subscribedSourceCount = $event" />
       <PromptsPage v-if="currentTab === 'prompts'" ref="promptsPage" />
       <RankingPage v-if="currentTab === 'ranking'" ref="rankingPage" />
-      <SubjectCandidatesPage v-if="currentTab === 'subjects'" ref="subjectCandidatesPage" />
       <SystemSettingsPage v-if="currentTab === 'cfgsettings'" ref="systemSettingsPage" />
       <PipelineRunsPage v-if="currentTab === 'runs'" ref="pipelineRunsPage" />
       <AnalyticsPage v-if="currentTab === 'analytics'" ref="analyticsPage" />

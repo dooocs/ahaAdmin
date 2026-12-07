@@ -20,16 +20,22 @@ const modal = reactive({
   form: { id: null as any, name: '', stage: 'process', template: '', model: 'kimi-k2.5', model_base_url: 'https://api.moonshot.cn/v1', temperature: 0.3, max_retries: 3, request_interval: 0.5, enabled: true, version: 1 }
 })
 
+const stages = ['process', 'enrich', 'rank', 'archive', 'qa'] as const
+
 const stageColorMap: Record<string, string> = {
   process: 'stage-process',
+  enrich: 'stage-enrich',
   rank: 'stage-rank',
   archive: 'stage-archive',
+  qa: 'stage-qa',
 }
 
 const stageLabels: Record<string, string> = {
   process: '处理',
+  enrich: '增厚',
   rank: '排序',
   archive: '归档',
+  qa: '质检',
 }
 
 const filtered = computed(() => {
@@ -106,7 +112,7 @@ onMounted(loadItems)
           <div>
             <div class="list-pane-title">Prompt 模板</div>
             <div class="pt-stage-summary">
-              <span v-for="s in ['process', 'rank', 'archive']" :key="s" class="pt-stage-dot-wrap">
+              <span v-for="s in stages" :key="s" class="pt-stage-dot-wrap" :title="stageLabels[s]">
                 <span :class="['pt-stage-indicator', stageColorMap[s]]"></span>
                 {{ stageCounts[s] || 0 }}
               </span>
@@ -124,7 +130,7 @@ onMounted(loadItems)
           </div>
         </div>
         <div class="pt-stage-tabs">
-          <div v-for="s in ['all', 'process', 'rank', 'archive']" :key="s"
+          <div v-for="s in ['all', ...stages]" :key="s"
             :class="['pt-tab', stageFilter === s ? 'active' : '', s !== 'all' ? stageColorMap[s] : '']"
             @click="stageFilter = s">
             {{ s === 'all' ? '全部' : stageLabels[s] }}
@@ -227,9 +233,7 @@ onMounted(loadItems)
           <div class="form-group">
             <label class="form-label">阶段</label>
             <select v-model="modal.form.stage" class="form-select">
-              <option value="process">process</option>
-              <option value="rank">rank</option>
-              <option value="archive">archive</option>
+              <option v-for="s in stages" :key="s" :value="s">{{ s }}</option>
             </select>
           </div>
         </div>
@@ -291,22 +295,26 @@ onMounted(loadItems)
   width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
 }
 .pt-stage-indicator.stage-process { background: var(--blue); box-shadow: 0 0 6px rgba(78, 168, 232, 0.4); }
+.pt-stage-indicator.stage-enrich { background: var(--accent-bright); box-shadow: 0 0 6px rgba(157, 143, 255, 0.4); }
 .pt-stage-indicator.stage-rank { background: var(--orange); box-shadow: 0 0 6px rgba(245, 166, 35, 0.4); }
 .pt-stage-indicator.stage-archive { background: var(--green); box-shadow: 0 0 6px rgba(62, 207, 142, 0.4); }
+.pt-stage-indicator.stage-qa { background: #2dd4bf; box-shadow: 0 0 6px rgba(45, 212, 191, 0.4); }
 
 .pt-stage-tabs {
-  display: flex; gap: 2px; padding: 8px 12px; border-bottom: 1px solid var(--border);
+  display: flex; flex-wrap: wrap; gap: 2px; padding: 8px 12px; border-bottom: 1px solid var(--border);
 }
 .pt-tab {
   display: flex; align-items: center; gap: 4px;
-  padding: 5px 12px; font-size: 11px; font-weight: 600;
+  padding: 4px 10px; font-size: 11px; font-weight: 600;
   color: var(--text-muted); border-radius: 6px; cursor: pointer; transition: all 0.15s;
 }
 .pt-tab:hover { background: var(--surface2); color: var(--text); }
 .pt-tab.active { color: var(--accent-bright); background: var(--accent-glow); }
 .pt-tab.active.stage-process { color: var(--blue); background: rgba(78, 168, 232, 0.1); }
+.pt-tab.active.stage-enrich { color: var(--accent-bright); background: var(--accent-glow); }
 .pt-tab.active.stage-rank { color: var(--orange); background: rgba(245, 166, 35, 0.1); }
 .pt-tab.active.stage-archive { color: var(--green); background: rgba(62, 207, 142, 0.1); }
+.pt-tab.active.stage-qa { color: #2dd4bf; background: rgba(45, 212, 191, 0.1); }
 .pt-tab-count { font-size: 10px; font-family: var(--mono); opacity: 0.5; }
 
 .pt-stage-badge {
@@ -314,8 +322,10 @@ onMounted(loadItems)
   font-family: var(--mono); white-space: nowrap;
 }
 .pt-stage-badge.stage-process { background: rgba(78, 168, 232, 0.1); border: 1px solid rgba(78, 168, 232, 0.25); color: var(--blue); }
+.pt-stage-badge.stage-enrich { background: rgba(157, 143, 255, 0.1); border: 1px solid rgba(157, 143, 255, 0.25); color: var(--accent-bright); }
 .pt-stage-badge.stage-rank { background: rgba(245, 166, 35, 0.1); border: 1px solid rgba(245, 166, 35, 0.25); color: var(--orange); }
 .pt-stage-badge.stage-archive { background: rgba(62, 207, 142, 0.1); border: 1px solid rgba(62, 207, 142, 0.25); color: var(--green); }
+.pt-stage-badge.stage-qa { background: rgba(45, 212, 191, 0.1); border: 1px solid rgba(45, 212, 191, 0.25); color: #2dd4bf; }
 
 .pt-detail-stage {
   display: flex; align-items: center; gap: 6px;
