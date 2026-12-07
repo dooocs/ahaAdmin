@@ -203,8 +203,6 @@ function allowedAdminIds(env: EnvGetter): Set<string> {
 interface AuthorizedAdmin {
   id: string
   email: string | null
-  supabaseUrl: string
-  serviceRoleKey: string
 }
 
 async function authorizeAdmin(
@@ -222,9 +220,7 @@ async function authorizeAdmin(
     env('VITE_AHA_ALIYUN_SUPABASE_URL') ||
     ''
   ).replace(/\/+$/, '')
-  const serviceRoleKey = env('SUPABASE_SERVICE_ROLE_KEY') || ''
   const authApiKey =
-    serviceRoleKey ||
     env('VITE_AHA_ALIYUN_SUPABASE_PUBLISHABLE_KEY') ||
     env('VITE_AHA_ALIYUN_SUPABASE_ANON_KEY') ||
     ''
@@ -270,46 +266,7 @@ async function authorizeAdmin(
     }
   }
 
-  return { id: userId, email: email || null, supabaseUrl, serviceRoleKey }
-}
-
-async function writeAuditLog(
-  actor: AuthorizedAdmin,
-  entry: {
-    action: string
-    target_repo: string
-    target_workflow?: string | null
-    payload: Record<string, unknown>
-    status: 'ok' | 'error'
-    response_summary: string
-  },
-  fetcher: typeof fetch,
-) {
-  if (!actor.serviceRoleKey) return
-  try {
-    await fetcher(`${actor.supabaseUrl}/rest/v1/admin_audit_logs`, {
-      method: 'POST',
-      signal: AbortSignal.timeout(8000),
-      headers: {
-        apikey: actor.serviceRoleKey,
-        Authorization: `Bearer ${actor.serviceRoleKey}`,
-        'Content-Type': 'application/json',
-        Prefer: 'return=minimal',
-      },
-      body: JSON.stringify({
-        actor_id: actor.id,
-        actor_email: actor.email,
-        action: entry.action,
-        target_repo: entry.target_repo,
-        target_workflow: entry.target_workflow || null,
-        payload: entry.payload,
-        status: entry.status,
-        response_summary: entry.response_summary.slice(0, 500),
-      }),
-    })
-  } catch {
-    // Audit logging failure must not mask the GitHub API result.
-  }
+  return { id: userId, email: email || null }
 }
 
 function githubHeaders(token: string): Record<string, string> {
@@ -447,50 +404,13 @@ async function handleAdminOps(
       )
     } catch (err: any) {
       const msg = String(err?.message || err).slice(0, 200)
-      await writeAuditLog(
-        admin,
-        {
-          action: `dispatch:${taskId}`,
-          target_repo: spec.repo,
-          target_workflow: spec.workflow,
-          payload: validatedInputs,
-          status: 'error',
-          response_summary: `NETWORK_ERROR ${msg}`,
-        },
-        fetcher,
-      )
       return reply({ error: 'github_dispatch_network_error', detail: msg }, 502)
     }
 
     if (!res.ok) {
       const errText = await res.text().catch(() => '')
-      await writeAuditLog(
-        admin,
-        {
-          action: `dispatch:${taskId}`,
-          target_repo: spec.repo,
-          target_workflow: spec.workflow,
-          payload: validatedInputs,
-          status: 'error',
-          response_summary: `HTTP ${res.status} ${errText}`,
-        },
-        fetcher,
-      )
       return reply({ error: `github_dispatch_failed_${res.status}`, detail: errText.slice(0, 200) }, 502)
     }
-
-    await writeAuditLog(
-      admin,
-      {
-        action: `dispatch:${taskId}`,
-        target_repo: spec.repo,
-        target_workflow: spec.workflow,
-        payload: validatedInputs,
-        status: 'ok',
-        response_summary: `HTTP ${res.status} dispatched on ${spec.ref}`,
-      },
-      fetcher,
-    )
 
     return reply({
       ok: true,
@@ -518,47 +438,13 @@ async function handleAdminOps(
       })
     } catch (err: any) {
       const msg = String(err?.message || err).slice(0, 200)
-      await writeAuditLog(
-        admin,
-        {
-          action: 'cancel_run',
-          target_repo: repo,
-          payload: { run_id: runId },
-          status: 'error',
-          response_summary: `NETWORK_ERROR ${msg}`,
-        },
-        fetcher,
-      )
       return reply({ error: 'github_cancel_network_error', detail: msg }, 502)
     }
 
     if (!res.ok) {
       const errText = await res.text().catch(() => '')
-      await writeAuditLog(
-        admin,
-        {
-          action: 'cancel_run',
-          target_repo: repo,
-          payload: { run_id: runId },
-          status: 'error',
-          response_summary: `HTTP ${res.status} ${errText}`,
-        },
-        fetcher,
-      )
       return reply({ error: `github_cancel_failed_${res.status}`, detail: errText.slice(0, 200) }, 502)
     }
-
-    await writeAuditLog(
-      admin,
-      {
-        action: 'cancel_run',
-        target_repo: repo,
-        payload: { run_id: runId },
-        status: 'ok',
-        response_summary: `HTTP ${res.status} cancel accepted`,
-      },
-      fetcher,
-    )
 
     return reply({ ok: true, repo, run_id: runId })
   }
