@@ -3,6 +3,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useSupabase } from '@/composables/useSupabase'
 import { useSettings } from '@/composables/useSettings'
 import { useToast } from '@/composables/useToast'
+import { callQaLlm, loadQaPromptConfig, renderQaPrompt } from '@/composables/useQaLlm'
 import SourceFilter from '@/components/SourceFilter.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
@@ -43,26 +44,6 @@ function toggleAllQaSources() {
   else activeQaSources.value = dynamicQaSourceOptions.value.map(s => s.name)
 }
 
-async function callKimi(promptText: string) {
-  if (!settings.kimiKey) throw new Error('未配置 Kimi API Key')
-  const res = await fetch('https://api.moonshot.cn/v1/chat/completions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${settings.kimiKey}` },
-    body: JSON.stringify({
-      model: 'moonshot-v1-8k',
-      messages: [
-        { role: 'system', content: '你是一个资深内容编辑，请按要求进行质检并只返回 JSON 格式结果。' },
-        { role: 'user', content: promptText }
-      ],
-      response_format: { type: 'json_object' }
-    })
-  })
-  if (!res.ok) throw new Error(`Kimi API Error: ${res.status}`)
-  const data = await res.json()
-  const text = data.choices[0].message.content
-  return { parsed: JSON.parse(text), raw: text }
-}
-
 async function startQA() {
   qa.running = true; qa.results = []
   try {
@@ -71,16 +52,21 @@ async function startQA() {
     if (error) throw error
     if (!data || data.length === 0) { showToast('今日无处理数据'); qa.running = false; return }
 
-    const { data: promptData } = await supabase.value.from(`prompts${settings.tableSuffix}`).select('*').eq('is_active', true).ilike('name', '%质检%').limit(1)
-    let promptTemplate = `请作为资深内容编辑，对以下 AI 处理后的内容进行质检。\n原始内容标题: {original_title}\n处理后标题: {processed_title}\n摘要: {summary}\nAha Index: {aha_index}\n\n请返回 JSON 格式：\n{\n  "titleScore": 1-5,\n  "summaryScore": 1-5,\n  "ahaReasonable": "偏高" | "合理" | "偏低",\n  "push": true/false,\n  "reason": "一句话理由"\n}`
-    if (promptData && promptData.length > 0) promptTemplate = promptData[0].content
+    const promptConfig = await loadQaPromptConfig(supabase.value)
 
     qa.total = data.length; qa.current = 0
     for (const item of data) {
-      const variables: Record<string, string> = { original_title: item.raw_title || '', original_content: '', processed_title: item.processed_title || '', category: item.category || '', summary: item.summary || '', expert_insight: item.expert_insight || '', aha_index: item.aha_index || '' }
-      const promptText = promptTemplate.replace(/\{(\w+)\}/g, (m: string, k: string) => variables[k] !== undefined ? variables[k] : m)
+      const promptText = renderQaPrompt(promptConfig.template, {
+        original_title: item.raw_title || '',
+        original_content: '',
+        processed_title: item.processed_title || '',
+        category: item.category || '',
+        summary: item.summary || '',
+        expert_insight: item.expert_insight || '',
+        aha_index: item.aha_index ?? '',
+      })
       try {
-        const { parsed: res, raw: rawResponse } = await callKimi(promptText)
+        const { parsed: res, raw: rawResponse } = await callQaLlm(promptText, settings.kimiKey, promptConfig)
         const pass = res.titleScore >= 3 && res.summaryScore >= 3 && res.push
         const result = { id: item.item_id, title: item.processed_title, source_name: item.source_name, ...res, pass, date: new Date().toLocaleDateString(), prompt_text: promptText, llm_response: rawResponse }
         await supabase.value.from(`qa_results${settings.tableSuffix}`).upsert({ item_id: item.item_id, processed_title: item.processed_title, source_name: item.source_name, title_score: res.titleScore, summary_score: res.summaryScore, aha_reasonable: res.ahaReasonable, push: res.push, reason: res.reason, pass, prompt_text: promptText, llm_response: rawResponse, created_at: new Date().toISOString() }, { onConflict: 'item_id' })
