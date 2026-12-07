@@ -6,6 +6,7 @@ import { useToast } from '@/composables/useToast'
 import { useSourceFilter } from '@/composables/useSourceFilter'
 import { getRankActionLabel, getRankActionClass, getRankDetailLabel, filteredRankDetail } from '@/composables/useHelpers'
 import { callQaLlm, loadQaPromptConfig, renderQaPrompt } from '@/composables/useQaLlm'
+import { sanitizeHtml } from '@/composables/useSanitize'
 import DateNavigator from '@/components/DateNavigator.vue'
 import SourceFilter from '@/components/SourceFilter.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -100,12 +101,13 @@ async function submitSingleQA() {
     const { parsed, raw: rawResponse } = await callQaLlm(promptText, settings.kimiKey, promptConfig)
     const pass = parsed.titleScore >= 3 && parsed.summaryScore >= 3 && parsed.push
 
-    await supabase.value.from(`qa_results${settings.tableSuffix}`).upsert({
+    const { error: qaErr } = await supabase.value.from(`qa_results${settings.tableSuffix}`).upsert({
       item_id: item.item_id, processed_title: item.processed_title, source_name: item.source_name,
       title_score: parsed.titleScore, summary_score: parsed.summaryScore, aha_reasonable: parsed.ahaReasonable,
       push: parsed.push, reason: parsed.reason, pass, prompt_text: promptText, llm_response: rawResponse,
       created_at: new Date().toISOString()
     }, { onConflict: 'item_id' })
+    if (qaErr) throw qaErr
 
     showToast('质检完成！可在 AI 质检 tab 查看结果')
   } catch (e: any) {
@@ -224,7 +226,7 @@ onMounted(loadItems)
           </div>
           <div v-if="selectedItem.processed_content" class="content-block">
             <div class="block-label">加工后内容</div>
-            <div class="block-text prose prose-invert prose-processed max-w-none" style="font-family: system-ui, -apple-system, sans-serif;" v-html="selectedItem.processed_content"></div>
+            <div class="block-text prose prose-invert prose-processed max-w-none" style="font-family: system-ui, -apple-system, sans-serif;" v-html="sanitizeHtml(selectedItem.processed_content)"></div>
           </div>
         </div>
       </div>

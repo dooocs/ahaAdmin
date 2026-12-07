@@ -234,13 +234,18 @@ async function authorizeAdmin(
     return { error: 'service_unavailable', status: 503 }
   }
 
-  const authRes = await fetcher(`${supabaseUrl}/auth/v1/user`, {
-    headers: {
-      apikey: authApiKey,
-      Authorization: authHeader,
-    },
-    signal: AbortSignal.timeout(10000),
-  })
+  let authRes: Response
+  try {
+    authRes = await fetcher(`${supabaseUrl}/auth/v1/user`, {
+      headers: {
+        apikey: authApiKey,
+        Authorization: authHeader,
+      },
+      signal: AbortSignal.timeout(10000),
+    })
+  } catch {
+    return { error: 'service_unavailable', status: 503 }
+  }
   if (authRes.status >= 500 || authRes.status === 429) {
     return { error: 'service_unavailable', status: 503 }
   }
@@ -261,7 +266,7 @@ async function authorizeAdmin(
   const requiredEmail = (env('ADMIN_OPS_ALLOWED_EMAIL') ?? 'szqsunny@outlook.com').trim().toLowerCase()
   if (requiredEmail && requiredEmail !== '*') {
     if (!user?.email_confirmed_at || email !== requiredEmail) {
-      return { error: 'admin_required', status: 403 }
+      return { error: 'admin_email_mismatch', status: 403 }
     }
   }
 
@@ -366,33 +371,37 @@ async function handleAdminOps(
     const perRepo = Math.min(20, Math.max(1, Number(body.per_repo) || 8))
     const results = await Promise.all(
       ALLOWED_REPOS.map(async (repo) => {
-        const res = await fetcher(
-          `https://api.github.com/repos/${repo}/actions/runs?per_page=${perRepo}`,
-          { headers: githubHeaders(ghToken), signal: AbortSignal.timeout(15000) },
-        )
-        if (!res.ok) {
-          const text = await res.text().catch(() => '')
-          return { repo, error: `GitHub ${res.status}: ${text.slice(0, 120)}`, runs: [] as any[] }
+        try {
+          const res = await fetcher(
+            `https://api.github.com/repos/${repo}/actions/runs?per_page=${perRepo}`,
+            { headers: githubHeaders(ghToken), signal: AbortSignal.timeout(15000) },
+          )
+          if (!res.ok) {
+            const text = await res.text().catch(() => '')
+            return { repo, error: `GitHub ${res.status}: ${text.slice(0, 120)}`, runs: [] as any[] }
+          }
+          const data = await res.json()
+          const runs = Array.isArray(data?.workflow_runs)
+            ? data.workflow_runs.map((r: any) => ({
+                id: r.id,
+                repo,
+                workflow_name: r.name || r.display_title || 'workflow',
+                display_title: r.display_title || r.name || '',
+                status: r.status,
+                conclusion: r.conclusion,
+                event: r.event,
+                head_branch: r.head_branch,
+                head_sha: typeof r.head_sha === 'string' ? r.head_sha.slice(0, 7) : '',
+                created_at: r.created_at,
+                updated_at: r.updated_at,
+                html_url: r.html_url,
+                actor: r.actor?.login || '',
+              }))
+            : []
+          return { repo, error: null, runs }
+        } catch (err: any) {
+          return { repo, error: `GitHub fetch error: ${String(err?.message || err).slice(0, 120)}`, runs: [] as any[] }
         }
-        const data = await res.json()
-        const runs = Array.isArray(data?.workflow_runs)
-          ? data.workflow_runs.map((r: any) => ({
-              id: r.id,
-              repo,
-              workflow_name: r.name || r.display_title || 'workflow',
-              display_title: r.display_title || r.name || '',
-              status: r.status,
-              conclusion: r.conclusion,
-              event: r.event,
-              head_branch: r.head_branch,
-              head_sha: typeof r.head_sha === 'string' ? r.head_sha.slice(0, 7) : '',
-              created_at: r.created_at,
-              updated_at: r.updated_at,
-              html_url: r.html_url,
-              actor: r.actor?.login || '',
-            }))
-          : []
-        return { repo, error: null, runs }
       }),
     )
 
@@ -425,15 +434,33 @@ async function handleAdminOps(
       dispatchPayload.inputs = validatedInputs
     }
 
-    const res = await fetcher(
-      `https://api.github.com/repos/${spec.repo}/actions/workflows/${spec.workflow}/dispatches`,
-      {
-        method: 'POST',
-        headers: githubHeaders(ghToken),
-        body: JSON.stringify(dispatchPayload),
-        signal: AbortSignal.timeout(15000),
-      },
-    )
+    let res: Response
+    try {
+      res = await fetcher(
+        `https://api.github.com/repos/${spec.repo}/actions/workflows/${spec.workflow}/dispatches`,
+        {
+          method: 'POST',
+          headers: githubHeaders(ghToken),
+          body: JSON.stringify(dispatchPayload),
+          signal: AbortSignal.timeout(15000),
+        },
+      )
+    } catch (err: any) {
+      const msg = String(err?.message || err).slice(0, 200)
+      await writeAuditLog(
+        admin,
+        {
+          action: `dispatch:${taskId}`,
+          target_repo: spec.repo,
+          target_workflow: spec.workflow,
+          payload: validatedInputs,
+          status: 'error',
+          response_summary: `NETWORK_ERROR ${msg}`,
+        },
+        fetcher,
+      )
+      return reply({ error: 'github_dispatch_network_error', detail: msg }, 502)
+    }
 
     if (!res.ok) {
       const errText = await res.text().catch(() => '')
@@ -482,11 +509,28 @@ async function handleAdminOps(
       return reply({ error: 'invalid_cancel_request' }, 400)
     }
 
-    const res = await fetcher(`https://api.github.com/repos/${repo}/actions/runs/${runId}/cancel`, {
-      method: 'POST',
-      headers: githubHeaders(ghToken),
-      signal: AbortSignal.timeout(15000),
-    })
+    let res: Response
+    try {
+      res = await fetcher(`https://api.github.com/repos/${repo}/actions/runs/${runId}/cancel`, {
+        method: 'POST',
+        headers: githubHeaders(ghToken),
+        signal: AbortSignal.timeout(15000),
+      })
+    } catch (err: any) {
+      const msg = String(err?.message || err).slice(0, 200)
+      await writeAuditLog(
+        admin,
+        {
+          action: 'cancel_run',
+          target_repo: repo,
+          payload: { run_id: runId },
+          status: 'error',
+          response_summary: `NETWORK_ERROR ${msg}`,
+        },
+        fetcher,
+      )
+      return reply({ error: 'github_cancel_network_error', detail: msg }, 502)
+    }
 
     if (!res.ok) {
       const errText = await res.text().catch(() => '')

@@ -44,7 +44,7 @@ GitHub → Settings → Developer settings → Personal access tokens → Fine-g
 |---|---|---|
 | `GH_OPS_PAT` | 必填 | 上一步创建的最小权限 GitHub Fine-grained PAT |
 | `SUPABASE_SERVICE_ROLE_KEY` | 推荐 | 用于将触发/取消操作写入 `public.admin_audit_logs`；未配置时跳过审计写入但仍可正常鉴权与触发 |
-| `ADMIN_OPS_ALLOWED_EMAIL` | 可选 | 默认 `szqsunny@outlook.com`（额外核验 GoTrue 已验证邮箱） |
+| `ADMIN_OPS_ALLOWED_EMAIL` | 可选 | 默认 `szqsunny@outlook.com`（额外核验 GoTrue 已验证邮箱）；若你的 GitHub OAuth 账号在 GoTrue 中保存的是 noreply 等其他邮箱导致 403 `admin_email_mismatch`，可设为 `*`（仅按 UUID 白名单鉴权） |
 | `ADMIN_OPS_ALLOWED_ORIGINS` | 可选 | 默认放行 `https://admin.amazingindex.com`、`localhost:3000` 及当前 Vercel 部署域名 |
 
 ### 3. （可选）启用操作审计表

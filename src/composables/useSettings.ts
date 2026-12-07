@@ -11,15 +11,22 @@ const settings = reactive({
 export function useSettings() {
   const loadSettings = () => {
     const saved = localStorage.getItem('ai_admin_settings')
-    if (saved) {
+    if (!saved) return
+    try {
       const parsed = JSON.parse(saved)
-      settings.kimiKey = parsed.kimiKey || ''
-      settings.tableSuffix = parsed.tableSuffix || ''
-      settings.isTest = parsed.isTest || false
+      if (!parsed || typeof parsed !== 'object') return
+      settings.kimiKey = typeof parsed.kimiKey === 'string' ? parsed.kimiKey : ''
+      settings.tableSuffix = typeof parsed.tableSuffix === 'string' ? parsed.tableSuffix : ''
+      settings.isTest = settings.tableSuffix === '_test' || Boolean(parsed.isTest && !settings.tableSuffix)
+      if (settings.isTest && !settings.tableSuffix) settings.tableSuffix = '_test'
+    } catch {
+      localStorage.removeItem('ai_admin_settings')
     }
   }
 
   const saveSettings = () => {
+    settings.tableSuffix = (settings.tableSuffix || '').trim()
+    settings.isTest = settings.tableSuffix === '_test'
     localStorage.setItem('ai_admin_settings', JSON.stringify(settings))
   }
 

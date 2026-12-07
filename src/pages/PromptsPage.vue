@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
-import { marked } from 'marked'
+import { renderSafeMarkdown } from '@/composables/useSanitize'
 import { useSupabase } from '@/composables/useSupabase'
 import { useToast } from '@/composables/useToast'
 import ToggleSwitch from '@/components/ToggleSwitch.vue'
@@ -97,7 +97,7 @@ function estimateTokens(text: string) {
 
 function renderMarkdown(text: string) {
   if (!text) return ''
-  return marked.parse(text, { breaks: true }) as string
+  return renderSafeMarkdown(text, { breaks: true })
 }
 
 defineExpose({ loadItems })

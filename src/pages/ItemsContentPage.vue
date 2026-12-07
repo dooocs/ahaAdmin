@@ -5,10 +5,10 @@ import { useSettings } from '@/composables/useSettings'
 import { useToast } from '@/composables/useToast'
 import { useSourceFilter } from '@/composables/useSourceFilter'
 import { todayStr } from '@/composables/useHelpers'
+import { renderSafeMarkdown, syntaxHighlightJson } from '@/composables/useSanitize'
 import DateNavigator from '@/components/DateNavigator.vue'
 import SourceFilter from '@/components/SourceFilter.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import { marked } from 'marked'
 
 const { supabase } = useSupabase()
 const { settings } = useSettings()
@@ -23,58 +23,30 @@ const { activeSources, dynamicSourceOptions, filteredItems, toggleSource, toggle
 
 const enrichedBodyHtml = computed(() => {
   if (!selectedItem.value?.enriched_body) return ''
-  return marked.parse(selectedItem.value.enriched_body) as string
+  return renderSafeMarkdown(selectedItem.value.enriched_body)
 })
 
 const rawBodyHtml = computed(() => {
   if (!selectedItem.value?.raw_body) return ''
-  return marked.parse(selectedItem.value.raw_body) as string
+  return renderSafeMarkdown(selectedItem.value.raw_body)
 })
-
-function syntaxHighlightJson(obj: any): string {
-  const json = JSON.stringify(obj, null, 2)
-  return json.replace(/("(\\u[\da-fA-F]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g, (match) => {
-    let cls = 'json-number'
-    if (/^"/.test(match)) {
-      if (/:$/.test(match)) {
-        cls = 'json-key'
-      } else {
-        cls = 'json-string'
-      }
-    } else if (/true|false/.test(match)) {
-      cls = 'json-boolean'
-    } else if (/null/.test(match)) {
-      cls = 'json-null'
-    }
-    return `<span class="${cls}">${match}</span>`
-  })
-}
 
 async function loadItems() {
   loading.value = true
   try {
-    // 查询 items_content 并 join raw_items 获取元数据
+    const rawTable = `raw_items${settings.tableSuffix}`
+    const joinModifier = date.value ? '!inner' : '!item_id'
     let query = supabase.value
       .from(`items_content${settings.tableSuffix}`)
       .select(`
         *,
-        raw:raw_items!item_id(title, source_name, original_url, snapshot_date, created_at)
+        raw:${rawTable}${joinModifier}(title, source_name, original_url, snapshot_date, created_at)
       `)
       .order('created_at', { ascending: false })
       .limit(200)
 
     if (date.value) {
-      // 通过 raw_items.snapshot_date 过滤
-      query = supabase.value
-        .from(`items_content${settings.tableSuffix}`)
-        .select(`
-          *,
-          raw:raw_items!item_id(title, source_name, original_url, snapshot_date, created_at)
-        `)
-        .gte('created_at', date.value + 'T00:00:00+08:00')
-        .lt('created_at', date.value + 'T24:00:00+08:00')
-        .order('created_at', { ascending: false })
-        .limit(200)
+      query = query.eq('raw.snapshot_date', date.value)
     }
 
     const { data, error } = await query

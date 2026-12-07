@@ -102,7 +102,6 @@ function handleEnvChange() {
 
 function handleSaveSettings() {
   saveSettings()
-  reinit()
   showSettings.value = false
   reloadCurrentTab()
 }

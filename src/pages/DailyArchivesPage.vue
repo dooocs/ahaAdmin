@@ -36,12 +36,19 @@ async function loadItems() {
     const [daily, weekly, monthly] = await Promise.all([
       supabase.value.from('daily_archives').select('*').order('snapshot_date', { ascending: false }).limit(90),
       supabase.value.from('weekly_archives').select('*').order('year', { ascending: false }).order('week_number', { ascending: false }).limit(30),
-      supabase.value.from('monthly_archives').select('*').order('year', { ascending: false }).order('month', { ascending: false }).limit(24),
+      supabase.value.from('monthly_archives').select('*').order('month', { ascending: false }).limit(24),
     ])
     if (daily.error) throw daily.error
     dailyArchives.value = daily.data || []
     weeklyArchives.value = weekly.error ? [] : (weekly.data || [])
     monthlyArchives.value = monthly.error ? [] : (monthly.data || [])
+    const partialErrors = [
+      weekly.error ? `周报加载失败: ${weekly.error.message}` : '',
+      monthly.error ? `月报加载失败: ${monthly.error.message}` : '',
+    ].filter(Boolean)
+    if (partialErrors.length > 0) {
+      error.value = partialErrors.join('；')
+    }
   } catch (e: any) {
     error.value = e?.message || String(e)
     showToast(error.value)
@@ -189,10 +196,10 @@ onMounted(loadItems)
         <!-- Monthly Archives -->
         <div v-else class="flex flex-col gap-3">
           <div v-if="monthlyArchives.length === 0" class="content-block text-center py-10 text-xs text-text-dim">暂无月报归档数据</div>
-          <div v-for="row in monthlyArchives" :key="`${row.year}-${row.month}`" class="content-block">
+          <div v-for="row in monthlyArchives" :key="row.month" class="content-block">
             <div class="flex items-center justify-between gap-4 mb-2">
               <div class="flex items-center gap-2">
-                <span class="text-base font-bold font-mono text-text">{{ row.year }}-{{ String(row.month).padStart(2, '0') }}</span>
+                <span class="text-base font-bold font-mono text-text">{{ String(row.month || '').slice(0, 7) }}</span>
                 <span class="card-tag font-mono">{{ row.edition_count }} 期</span>
                 <span class="card-tag font-mono">{{ row.item_count }} 条</span>
                 <span class="card-tag tag-done font-mono">均分 {{ row.avg_aha_score }}</span>

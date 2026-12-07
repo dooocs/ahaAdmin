@@ -50,13 +50,16 @@ export function filteredRankDetail(detail: Record<string, any> | null) {
   return rest
 }
 
+const SHANGHAI_OFFSET_MS = 8 * 60 * 60 * 1000
+
 export function todayStr() {
-  return new Date().toISOString().split('T')[0]
+  return new Date(Date.now() + SHANGHAI_OFFSET_MS).toISOString().split('T')[0]
 }
 
 export function changeDate(filter: { date: string }, days: number) {
-  const d = new Date(filter.date)
+  const parts = String(filter.date || '').split('-').map(Number)
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return
+  const d = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + days))
   if (isNaN(d.getTime())) return
-  d.setDate(d.getDate() + days)
   filter.date = d.toISOString().split('T')[0]
 }
