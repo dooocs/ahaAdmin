@@ -16,19 +16,6 @@ export interface OpsRunItem {
   actor: string
 }
 
-export interface AuditLogRow {
-  id: string
-  actor_id: string
-  actor_email?: string | null
-  action: string
-  target_repo: string
-  target_workflow?: string | null
-  payload: Record<string, any>
-  status: 'ok' | 'error'
-  response_summary?: string | null
-  created_at: string
-}
-
 export interface OpsFieldSpec {
   key: string
   label: string
@@ -238,14 +225,4 @@ export async function cancelOpsRun(
   runId: number,
 ) {
   return invokeAdminOps(supabase, { action: 'cancel', repo, run_id: runId })
-}
-
-export async function listAuditLogs(supabase: SupabaseClient, limit = 30): Promise<AuditLogRow[]> {
-  const { data, error } = await supabase
-    .from('admin_audit_logs')
-    .select('*')
-    .order('created_at', { ascending: false })
-    .limit(limit)
-  if (error) throw error
-  return (data || []) as AuditLogRow[]
 }

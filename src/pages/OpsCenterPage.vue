@@ -7,8 +7,6 @@ import {
   cancelOpsRun,
   dispatchOpsTask,
   fetchOpsRuns,
-  listAuditLogs,
-  type AuditLogRow,
   type OpsRunItem,
   type OpsTaskCard,
 } from '@/composables/useAdminOps'
@@ -32,17 +30,15 @@ const health = reactive({
   latestFeedAt: '',
 })
 
-// GitHub Actions runs + audit logs
+// GitHub Actions runs
 const opsRuns = shallowRef<OpsRunItem[]>([])
 const opsErrors = ref<Record<string, string>>({})
-const auditLogs = shallowRef<AuditLogRow[]>([])
 const loadingRuns = ref(false)
 const opsServiceUnavailable = ref('')
 const activeRepoFilter = ref('all')
 const activeTaskGroup = ref<'octopus' | 'sync' | 'site'>('sync')
 const dispatchingId = ref<string | null>(null)
 const cancelingId = ref<number | null>(null)
-const showAuditLogs = ref(false)
 
 // Per-task input form state
 const formState = reactive<Record<string, Record<string, any>>>({})
@@ -129,7 +125,7 @@ async function loadOpsRuns() {
     const msg = e?.message || String(e)
     if (e?.status === 404 || msg.includes('Failed to fetch') || msg.includes('gh_token_not_configured')) {
       opsServiceUnavailable.value =
-        '尚未在 Vercel 配置 GH_OPS_PAT（或当前为本地 Vite 未启动 /api/admin-ops）。请在 Vercel 项目环境变量中添加 GH_OPS_PAT（可选 SUPABASE_SERVICE_ROLE_KEY 用于审计日志），详见 README.md。'
+        '尚未在 Vercel 配置 GH_OPS_PAT（或当前为本地 Vite 未启动 /api/admin-ops）。请在 Vercel 项目环境变量中添加 GH_OPS_PAT，详见 README.md。'
     } else if (msg.includes('admin_email_mismatch')) {
       opsServiceUnavailable.value =
         '管理员 UUID 已匹配，但 GitHub OAuth 返回的 GoTrue 邮箱与 ADMIN_OPS_ALLOWED_EMAIL 不一致。请在 Vercel 核对 ADMIN_OPS_ALLOWED_EMAIL（或设为 * 仅按 UUID 鉴权）后重新部署。'
@@ -141,16 +137,8 @@ async function loadOpsRuns() {
   }
 }
 
-async function loadAudits() {
-  try {
-    auditLogs.value = await listAuditLogs(supabase.value, 30)
-  } catch {
-    auditLogs.value = []
-  }
-}
-
 async function loadItems() {
-  await Promise.all([loadHealth(), loadOpsRuns(), loadAudits()])
+  await Promise.all([loadHealth(), loadOpsRuns()])
 }
 
 async function handleDispatch(card: OpsTaskCard) {
@@ -168,7 +156,6 @@ async function handleDispatch(card: OpsTaskCard) {
     showToast(`已触发 ${card.label}，稍后刷新查看运行状态`)
     window.setTimeout(() => {
       void loadOpsRuns()
-      void loadAudits()
     }, 2500)
   } catch (e: any) {
     showToast(`触发失败：${e?.message || String(e)}`)
@@ -185,7 +172,6 @@ async function handleCancel(run: OpsRunItem) {
     showToast(`已请求取消 #${run.id}`)
     window.setTimeout(() => {
       void loadOpsRuns()
-      void loadAudits()
     }, 2000)
   } catch (e: any) {
     showToast(`取消失败：${e?.message || String(e)}`)
@@ -206,13 +192,10 @@ onMounted(loadItems)
         <div>
           <h2 class="text-xl font-extrabold text-text tracking-tight">运维总览与任务触发</h2>
           <p class="text-xs text-text-dim mt-1 font-mono">
-            今日健康快照 ({{ health.today }}) · 跨三仓 GitHub Actions 白名单调度与审计
+            今日健康快照 ({{ health.today }}) · 跨三仓 GitHub Actions 白名单调度
           </p>
         </div>
         <div class="flex items-center gap-2">
-          <button class="btn-secondary" @click="showAuditLogs = !showAuditLogs">
-            {{ showAuditLogs ? '隐藏审计日志' : `审计日志 (${auditLogs.length})` }}
-          </button>
           <button class="btn-secondary" :disabled="health.loading || loadingRuns" @click="loadItems">
             {{ health.loading || loadingRuns ? '刷新中...' : '全部刷新' }}
           </button>
@@ -369,37 +352,7 @@ onMounted(loadItems)
           </div>
         </div>
 
-        <!-- 3. Audit Logs (collapsible) -->
-        <div v-if="showAuditLogs" class="content-block">
-          <div class="block-label">运维操作审计日志 (admin_audit_logs)</div>
-          <div v-if="auditLogs.length === 0" class="text-xs text-text-dim py-4">暂无审计记录</div>
-          <div v-else class="overflow-x-auto">
-            <table class="w-full text-xs" style="border-collapse:separate; border-spacing:0 4px;">
-              <thead>
-                <tr class="text-left text-text-dim text-[10px] uppercase tracking-wider font-mono">
-                  <th class="px-3 pb-1">时间</th>
-                  <th class="px-3 pb-1">动作</th>
-                  <th class="px-3 pb-1">目标</th>
-                  <th class="px-3 pb-1">状态</th>
-                  <th class="px-3 pb-1">参数 / 结果</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="row in auditLogs" :key="row.id" class="bg-surface2">
-                  <td class="px-3 py-2 font-mono text-text-dim whitespace-nowrap">{{ formatTime(row.created_at) }}</td>
-                  <td class="px-3 py-2 font-mono font-semibold text-text">{{ row.action }}</td>
-                  <td class="px-3 py-2 font-mono text-text-muted">{{ row.target_repo }} <span v-if="row.target_workflow">/ {{ row.target_workflow }}</span></td>
-                  <td class="px-3 py-2"><span :class="['card-tag', row.status === 'ok' ? 'tag-done' : 'tag-fail']">{{ row.status }}</span></td>
-                  <td class="px-3 py-2 font-mono text-[11px] text-text-muted max-w-[360px] truncate" :title="`${JSON.stringify(row.payload)} | ${row.response_summary || ''}`">
-                    {{ JSON.stringify(row.payload) }} <span v-if="row.response_summary">· {{ row.response_summary }}</span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- 4. Live 3-Repo GitHub Actions Runs -->
+        <!-- 3. Live 3-Repo GitHub Actions Runs -->
         <div class="content-block">
           <div class="flex items-center justify-between gap-4 mb-3 flex-wrap">
             <div class="block-label" style="margin-bottom:0">三仓 GitHub Actions 最近运行 ({{ filteredRuns.length }})</div>

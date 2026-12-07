@@ -334,7 +334,7 @@ test('aggregates workflow runs across all 3 repos sorted by created_at desc', as
   )
 })
 
-test('dispatches validated workflow and writes audit log', async () => {
+test('dispatches validated workflow with filtered inputs', async () => {
   await withMockRuntime({}, async (calls) => {
     const res = await adminOpsEndpoint.fetch(
       makeRequest({
@@ -357,12 +357,6 @@ test('dispatches validated workflow and writes audit log', async () => {
       ref: 'main',
       inputs: { check_input: 'true', override_date: '2026-12-07' },
     })
-
-    const auditCall = calls.find((c) => c.url.includes('/rest/v1/admin_audit_logs'))
-    assert.ok(auditCall)
-    assert.equal((auditCall.body as any).actor_id, ADMIN_UID)
-    assert.equal((auditCall.body as any).action, 'dispatch:sync.check_input')
-    assert.equal((auditCall.body as any).status, 'ok')
   })
 })
 
@@ -386,9 +380,6 @@ test('cancels allowlisted repo run and rejects non-allowlisted repo', async () =
 
       const ghCancel = calls.find((c) => c.url.endsWith('/repos/dooocs/ahaIndex2/actions/runs/123456/cancel'))
       assert.ok(ghCancel)
-      const auditCall = calls.find((c) => c.url.includes('/rest/v1/admin_audit_logs'))
-      assert.ok(auditCall)
-      assert.equal((auditCall.body as any).action, 'cancel_run')
     },
   )
 })
