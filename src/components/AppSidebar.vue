@@ -24,6 +24,9 @@ const { settings, setEnv: doSetEnv } = useSettings()
 const { showToast } = useToast()
 
 const tabs = [
+  { section: '运维中心', items: [
+    { key: 'ops-center', label: '运维总览与触发', icon: 'zap' },
+  ]},
   { section: '采集管理 (Octopus)', items: [
     { key: 'octp-configs', label: '采集源配置', icon: 'layers', countProp: 'octopusConfigCount' },
     { key: 'octp-observations', label: '原始采集观测', icon: 'database' },
@@ -88,8 +91,10 @@ async function handleLogout() {
           @click="$emit('update:currentTab', item.key)"
         >
           <div class="nav-icon">
+            <!-- zap -->
+            <svg v-if="item.icon === 'zap'" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
             <!-- layers -->
-            <svg v-if="item.icon === 'layers'" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+            <svg v-else-if="item.icon === 'layers'" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
             <!-- database -->
             <svg v-else-if="item.icon === 'database'" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
             <!-- terminal -->
