@@ -9,6 +9,7 @@ import AppToast from '@/components/AppToast.vue'
 import LoginScreen from '@/components/LoginScreen.vue'
 import SettingsModal from '@/components/SettingsModal.vue'
 
+import OpsCenterPage from '@/pages/OpsCenterPage.vue'
 import OctopusConfigsPage from '@/pages/OctopusConfigsPage.vue'
 import OctopusObservationsPage from '@/pages/OctopusObservationsPage.vue'
 import OctopusLogsPage from '@/pages/OctopusLogsPage.vue'
@@ -31,12 +32,13 @@ const { authLoading, isLoggedIn, handleAuthSession, setupAuthListener, reinit } 
 const { settings, loadSettings, saveSettings } = useSettings()
 const { showToast } = useToast()
 
-const currentTab = ref('octp-configs')
+const currentTab = ref('ops-center')
 const showSettings = ref(false)
 const octopusLogFocusDate = ref('')
 const octopusLogFocusRunId = ref('')
 const displayFocusDate = ref('')
 
+const opsCenterPage = ref<InstanceType<typeof OpsCenterPage>>()
 const octopusConfigsPage = ref<InstanceType<typeof OctopusConfigsPage>>()
 const octopusObservationsPage = ref<InstanceType<typeof OctopusObservationsPage>>()
 const octopusLogsPage = ref<InstanceType<typeof OctopusLogsPage>>()
@@ -57,6 +59,7 @@ const analyticsPage = ref<InstanceType<typeof AnalyticsPage>>()
 
 function reloadCurrentTab() {
   const loaders: Record<string, () => void> = {
+    'ops-center': () => opsCenterPage.value?.loadItems(),
     'octp-configs': () => octopusConfigsPage.value?.loadItems(),
     'octp-observations': () => octopusObservationsPage.value?.loadItems(),
     'octp-logs': () => octopusLogsPage.value?.loadItems(),
@@ -149,6 +152,7 @@ onMounted(async () => {
     />
 
     <div class="main">
+      <OpsCenterPage v-if="currentTab === 'ops-center'" ref="opsCenterPage" @navigate="navigateToTab" />
       <OctopusConfigsPage v-if="currentTab === 'octp-configs'" ref="octopusConfigsPage" @count="octopusConfigCount = $event" />
       <OctopusObservationsPage v-if="currentTab === 'octp-observations'" ref="octopusObservationsPage" />
       <OctopusLogsPage v-if="currentTab === 'octp-logs'" ref="octopusLogsPage" :focus-date="octopusLogFocusDate" :focus-run-id="octopusLogFocusRunId" />
