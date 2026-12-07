@@ -4,6 +4,7 @@ import { useSupabase } from '@/composables/useSupabase'
 import { useSettings } from '@/composables/useSettings'
 import { useToast } from '@/composables/useToast'
 import { callQaLlm, loadQaPromptConfig, renderQaPrompt } from '@/composables/useQaLlm'
+import { todayStr } from '@/composables/useHelpers'
 import SourceFilter from '@/components/SourceFilter.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
@@ -47,7 +48,7 @@ function toggleAllQaSources() {
 async function startQA() {
   qa.running = true; qa.results = []
   try {
-    const today = new Date().toISOString().split('T')[0]
+    const today = todayStr()
     const { data, error } = await supabase.value.from(`processed_items${settings.tableSuffix}`).select('*').eq('snapshot_date', today)
     if (error) throw error
     if (!data || data.length === 0) { showToast('今日无处理数据'); qa.running = false; return }
@@ -69,11 +70,12 @@ async function startQA() {
         const { parsed: res, raw: rawResponse } = await callQaLlm(promptText, settings.kimiKey, promptConfig)
         const pass = res.titleScore >= 3 && res.summaryScore >= 3 && res.push
         const result = { id: item.item_id, title: item.processed_title, source_name: item.source_name, ...res, pass, date: new Date().toLocaleDateString(), prompt_text: promptText, llm_response: rawResponse }
-        await supabase.value.from(`qa_results${settings.tableSuffix}`).upsert({ item_id: item.item_id, processed_title: item.processed_title, source_name: item.source_name, title_score: res.titleScore, summary_score: res.summaryScore, aha_reasonable: res.ahaReasonable, push: res.push, reason: res.reason, pass, prompt_text: promptText, llm_response: rawResponse, created_at: new Date().toISOString() }, { onConflict: 'item_id' })
+        const { error: upsertErr } = await supabase.value.from(`qa_results${settings.tableSuffix}`).upsert({ item_id: item.item_id, processed_title: item.processed_title, source_name: item.source_name, title_score: res.titleScore, summary_score: res.summaryScore, aha_reasonable: res.ahaReasonable, push: res.push, reason: res.reason, pass, prompt_text: promptText, llm_response: rawResponse, created_at: new Date().toISOString() }, { onConflict: 'item_id' })
+        if (upsertErr) throw upsertErr
         qa.results.push(result)
         if (!selectedResult.value) selectedResult.value = result
       } catch (e: any) {
-        const result = { id: item.item_id, title: item.processed_title, source_name: item.source_name, titleScore: 0, summaryScore: 0, ahaReasonable: 'Error', push: false, reason: 'API 调用失败', pass: false, date: new Date().toLocaleDateString(), prompt_text: promptText, llm_response: String(e) }
+        const result = { id: item.item_id, title: item.processed_title, source_name: item.source_name, titleScore: 0, summaryScore: 0, ahaReasonable: 'Error', push: false, reason: 'API 或入库失败', pass: false, date: new Date().toLocaleDateString(), prompt_text: promptText, llm_response: String(e) }
         qa.results.push(result)
         if (!selectedResult.value) selectedResult.value = result
       }
@@ -89,13 +91,14 @@ function exportQA() {
   const csv = [headers.join(','), ...qa.results.map((r: any) => `"${r.id}","${r.title.replace(/"/g, '""')}","${r.titleScore}","${r.summaryScore}","${r.ahaReasonable}","${r.push ? 'Yes' : 'No'}","${r.reason.replace(/"/g, '""')}","${r.pass ? 'Yes' : 'No'}"`)].join('\n')
   const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
   const link = document.createElement('a')
-  link.href = URL.createObjectURL(blob); link.download = `qa_results_${new Date().toISOString().split('T')[0]}.csv`; link.click()
+  link.href = URL.createObjectURL(blob); link.download = `qa_results_${todayStr()}.csv`; link.click()
 }
 
 async function loadQaResults() {
   try {
-    const today = new Date().toISOString().split('T')[0]
-    const { data, error } = await supabase.value.from(`qa_results${settings.tableSuffix}`).select('*').gte('created_at', `${today}T00:00:00Z`).order('created_at', { ascending: false })
+    const today = todayStr()
+    const startIso = new Date(`${today}T00:00:00+08:00`).toISOString()
+    const { data, error } = await supabase.value.from(`qa_results${settings.tableSuffix}`).select('*').gte('created_at', startIso).order('created_at', { ascending: false })
     if (error) throw error
     qa.results = (data || []).map((d: any) => ({ id: d.item_id, title: d.processed_title, source_name: d.source_name, titleScore: d.title_score, summaryScore: d.summary_score, ahaReasonable: d.aha_reasonable, push: d.push, reason: d.reason, pass: d.pass, date: new Date(d.created_at).toLocaleDateString(), prompt_text: d.prompt_text, llm_response: d.llm_response }))
     if (qa.results.length > 0 && !selectedResult.value) selectedResult.value = qa.results[0]

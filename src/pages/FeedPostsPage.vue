@@ -113,16 +113,27 @@ function previewText(text?: string | null, maxLen = 130) {
   return clean.length <= maxLen ? clean : `${clean.slice(0, maxLen)}...`
 }
 
-function mediaUrl(m: any): string {
+function mediaPosterUrl(m: any): string {
   if (!m) return ''
   if (typeof m === 'string') return m
   return m.oss_url || m.url || m.src || ''
 }
 
+function mediaVideoUrl(m: any): string {
+  if (!m || typeof m !== 'object') return ''
+  if (typeof m.video_url === 'string' && m.video_url) return m.video_url
+  const direct = mediaPosterUrl(m)
+  if (/\.(mp4|webm|mov)(\?|$)/i.test(direct)) return direct
+  return ''
+}
+
+function mediaLinkUrl(m: any): string {
+  return mediaVideoUrl(m) || mediaPosterUrl(m)
+}
+
 function isVideoMedia(m: any): boolean {
   const type = typeof m === 'object' ? String(m?.type || '').toLowerCase() : ''
-  const url = mediaUrl(m).toLowerCase()
-  return type.includes('video') || type.includes('gif') || /\.(mp4|webm|mov)(\?|$)/.test(url)
+  return Boolean(mediaVideoUrl(m)) || type.includes('video') || type.includes('gif')
 }
 
 async function loadItems() {
@@ -316,24 +327,30 @@ onMounted(loadItems)
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div v-for="(m, idx) in selectedPost.media" :key="idx" class="bg-bg border border-border rounded-lg p-2.5">
                 <video
-                  v-if="isVideoMedia(m) && mediaUrl(m)"
-                  :src="mediaUrl(m)"
+                  v-if="mediaVideoUrl(m)"
+                  :src="mediaVideoUrl(m)"
+                  :poster="mediaPosterUrl(m) || undefined"
                   controls
+                  playsinline
                   class="w-full rounded max-h-[260px] bg-black"
                 />
-                <img
-                  v-else-if="mediaUrl(m)"
-                  :src="mediaUrl(m)"
-                  class="w-full rounded max-h-[260px] object-contain bg-black"
-                  alt=""
-                >
+                <div v-else-if="mediaPosterUrl(m)" class="relative">
+                  <img
+                    :src="mediaPosterUrl(m)"
+                    class="w-full rounded max-h-[260px] object-contain bg-black"
+                    alt=""
+                  >
+                  <span v-if="isVideoMedia(m)" class="card-tag tag-pending absolute top-2 right-2 font-mono">
+                    仅封面（无视频文件）
+                  </span>
+                </div>
                 <a
-                  v-if="mediaUrl(m)"
-                  :href="mediaUrl(m)"
+                  v-if="mediaLinkUrl(m)"
+                  :href="mediaLinkUrl(m)"
                   target="_blank"
                   rel="noopener noreferrer"
                   class="block text-[10px] font-mono text-accent-bright truncate mt-1.5 hover:underline"
-                >{{ mediaUrl(m) }}</a>
+                >{{ mediaLinkUrl(m) }}</a>
               </div>
             </div>
           </div>

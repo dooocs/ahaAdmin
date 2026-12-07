@@ -392,3 +392,66 @@ test('cancels allowlisted repo run and rejects non-allowlisted repo', async () =
     },
   )
 })
+
+test('returns admin_email_mismatch when UUID matches but email differs', async () => {
+  await withMockRuntime(
+    {
+      authResponse: () =>
+        new Response(
+          JSON.stringify({
+            id: ADMIN_UID,
+            email: 'walihome@users.noreply.github.com',
+            email_confirmed_at: '2026-01-01T00:00:00Z',
+          }),
+          { status: 200 },
+        ),
+    },
+    async () => {
+      const res = await adminOpsEndpoint.fetch(makeRequest({ action: 'runs' }))
+      assert.equal(res.status, 403)
+      assert.deepEqual(await res.json(), { error: 'admin_email_mismatch' })
+    },
+  )
+})
+
+test('handles single-repo network timeout gracefully in runs without crashing', async () => {
+  await withMockRuntime(
+    {
+      githubResponse: (url) => {
+        if (url.includes('dooocs/octopus')) {
+          throw new Error('AbortError: timeout')
+        }
+        return new Response(
+          JSON.stringify({
+            workflow_runs: [
+              {
+                id: 303,
+                name: 'Run PROD',
+                status: 'completed',
+                conclusion: 'success',
+                created_at: '2026-12-07T01:00:00Z',
+              },
+            ],
+          }),
+          { status: 200 },
+        )
+      },
+    },
+    async () => {
+      const res = await adminOpsEndpoint.fetch(makeRequest({ action: 'runs' }))
+      assert.equal(res.status, 200)
+      const body = await res.json()
+      assert.match(body.errors['dooocs/octopus'], /timeout/)
+      assert.equal(body.runs.length, 2)
+    },
+  )
+})
+
+test('syntaxHighlightJson escapes HTML tags to prevent stored XSS', async () => {
+  const { escapeHtml, syntaxHighlightJson } = await import('../src/composables/useSanitize.ts')
+  assert.equal(escapeHtml('<img src=x onerror=alert(1)>'), '&lt;img src=x onerror=alert(1)&gt;')
+  const highlighted = syntaxHighlightJson({ title: '<script>alert("xss")</script>' })
+  assert.ok(!highlighted.includes('<script>'))
+  assert.ok(highlighted.includes('&lt;script&gt;'))
+})
+

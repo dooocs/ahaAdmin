@@ -130,6 +130,9 @@ async function loadOpsRuns() {
     if (e?.status === 404 || msg.includes('Failed to fetch') || msg.includes('gh_token_not_configured')) {
       opsServiceUnavailable.value =
         '尚未在 Vercel 配置 GH_OPS_PAT（或当前为本地 Vite 未启动 /api/admin-ops）。请在 Vercel 项目环境变量中添加 GH_OPS_PAT（可选 SUPABASE_SERVICE_ROLE_KEY 用于审计日志），详见 README.md。'
+    } else if (msg.includes('admin_email_mismatch')) {
+      opsServiceUnavailable.value =
+        '管理员 UUID 已匹配，但 GitHub OAuth 返回的 GoTrue 邮箱与 ADMIN_OPS_ALLOWED_EMAIL 不一致。请在 Vercel 核对 ADMIN_OPS_ALLOWED_EMAIL（或设为 * 仅按 UUID 鉴权）后重新部署。'
     } else {
       opsServiceUnavailable.value = `无法连接 /api/admin-ops：${msg}`
     }

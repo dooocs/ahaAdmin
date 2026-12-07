@@ -201,12 +201,24 @@ export async function listOctopusLogsByDate(
   if (!snapshotDate) return []
   const { data, error } = await supabase
     .from('octp_scrape_tasks')
-    .select('*')
+    .select('*, run:octp_scrape_runs(id, trigger_ref, summary)')
     .eq('snapshot_date', snapshotDate)
     .order('created_date', { ascending: false })
     .limit(200)
   if (error) throw error
-  return (data || []) as ScraperLogRow[]
+  return ((data || []) as any[]).map((row) => {
+    const runSummary = (row.run?.summary && typeof row.run.summary === 'object') ? row.run.summary : {}
+    const existingResult = (row.result && typeof row.result === 'object') ? row.result : {}
+    const mergedResult = {
+      ...existingResult,
+      ...(runSummary.github_run_url ? { github_run_url: runSummary.github_run_url } : {}),
+    }
+    return {
+      ...row,
+      github_run_id: row.github_run_id || runSummary.github_run_id || row.run?.trigger_ref || null,
+      result: mergedResult,
+    } as ScraperLogRow
+  })
 }
 
 export async function listOctopusObservations(

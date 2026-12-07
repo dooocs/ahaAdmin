@@ -5,6 +5,7 @@ import { useSettings } from '@/composables/useSettings'
 import { useToast } from '@/composables/useToast'
 import { useSourceFilter } from '@/composables/useSourceFilter'
 import { todayStr } from '@/composables/useHelpers'
+import { syntaxHighlightJson } from '@/composables/useSanitize'
 import DateNavigator from '@/components/DateNavigator.vue'
 import SourceFilter from '@/components/SourceFilter.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -26,25 +27,6 @@ const filteredMetadata = computed(() => {
   return rest
 })
 
-function syntaxHighlightJson(obj: any): string {
-  const json = JSON.stringify(obj, null, 2)
-  return json.replace(/("(\\u[\da-fA-F]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g, (match) => {
-    let cls = 'json-number'
-    if (/^"/.test(match)) {
-      if (/:$/.test(match)) {
-        cls = 'json-key'
-      } else {
-        cls = 'json-string'
-      }
-    } else if (/true|false/.test(match)) {
-      cls = 'json-boolean'
-    } else if (/null/.test(match)) {
-      cls = 'json-null'
-    }
-    return `<span class="${cls}">${match}</span>`
-  })
-}
-
 async function loadItems() {
   loading.value = true
   try {
@@ -52,15 +34,10 @@ async function loadItems() {
       .from(`raw_items${settings.tableSuffix}`)
       .select('*')
       .order('created_at', { ascending: false })
+      .limit(200)
 
     if (date.value) {
-      // Pipeline 用北京时间 (UTC+8) 写入，但 created_at 存的是 UTC
-      // 需要把北京时间 00:00~24:00 转换为对应的 UTC 范围
-      const start = new Date(date.value + 'T00:00:00+08:00')
-      if (!isNaN(start.getTime())) {
-        const end = new Date(start.getTime() + 24 * 60 * 60 * 1000)
-        query = query.gte('created_at', start.toISOString()).lt('created_at', end.toISOString())
-      }
+      query = query.eq('snapshot_date', date.value)
     }
 
     const { data, error } = await query
@@ -114,7 +91,7 @@ onMounted(loadItems)
             <div class="card-meta">
               <div class="meta-pill">
                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                {{ new Date(item.created_at).toLocaleDateString() }}
+                {{ item.snapshot_date || new Date(item.created_at).toLocaleDateString() }}
               </div>
             </div>
           </div>
@@ -144,11 +121,10 @@ onMounted(loadItems)
             </span>
           </div>
           <div class="detail-actions">
-            <a v-if="selectedItem.original_url" :href="selectedItem.original_url" target="_blank" class="btn-secondary" style="text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
+            <a v-if="selectedItem.original_url" :href="selectedItem.original_url" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
               查看原文
             </a>
-            <button class="btn-primary">发送加工</button>
           </div>
         </div>
         <div class="detail-body">
