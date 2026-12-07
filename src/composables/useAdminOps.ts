@@ -175,10 +175,13 @@ export const OPS_TASK_CARDS: OpsTaskCard[] = [
   },
 ]
 
+function getAdminOpsEndpoint(): string {
+  const custom = (import.meta.env.VITE_ADMIN_OPS_URL as string | undefined)?.trim()
+  return custom || '/api/admin-ops'
+}
+
 async function invokeAdminOps(
   supabase: SupabaseClient,
-  supabaseUrl: string,
-  anonKey: string,
   payload: Record<string, unknown>,
 ) {
   const { data: sessionData, error: sessionErr } = await supabase.auth.getSession()
@@ -186,12 +189,10 @@ async function invokeAdminOps(
     throw new Error('请先登录后再执行运维操作')
   }
 
-  const endpoint = `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/admin-ops`
-  const res = await fetch(endpoint, {
+  const res = await fetch(getAdminOpsEndpoint(), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      apikey: anonKey,
       Authorization: `Bearer ${sessionData.session.access_token}`,
     },
     body: JSON.stringify(payload),
@@ -218,31 +219,25 @@ async function invokeAdminOps(
 
 export async function fetchOpsRuns(
   supabase: SupabaseClient,
-  supabaseUrl: string,
-  anonKey: string,
   perRepo = 8,
 ): Promise<{ runs: OpsRunItem[]; errors: Record<string, string> }> {
-  return invokeAdminOps(supabase, supabaseUrl, anonKey, { action: 'runs', per_repo: perRepo })
+  return invokeAdminOps(supabase, { action: 'runs', per_repo: perRepo })
 }
 
 export async function dispatchOpsTask(
   supabase: SupabaseClient,
-  supabaseUrl: string,
-  anonKey: string,
   task: string,
   inputs: Record<string, unknown>,
 ) {
-  return invokeAdminOps(supabase, supabaseUrl, anonKey, { action: 'dispatch', task, inputs })
+  return invokeAdminOps(supabase, { action: 'dispatch', task, inputs })
 }
 
 export async function cancelOpsRun(
   supabase: SupabaseClient,
-  supabaseUrl: string,
-  anonKey: string,
   repo: string,
   runId: number,
 ) {
-  return invokeAdminOps(supabase, supabaseUrl, anonKey, { action: 'cancel', repo, run_id: runId })
+  return invokeAdminOps(supabase, { action: 'cancel', repo, run_id: runId })
 }
 
 export async function listAuditLogs(supabase: SupabaseClient, limit = 30): Promise<AuditLogRow[]> {

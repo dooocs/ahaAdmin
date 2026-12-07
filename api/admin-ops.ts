@@ -1,6 +1,6 @@
-export type EnvGetter = (name: string) => string | undefined
+type EnvGetter = (name: string) => string | undefined
 
-export type OpsTaskId =
+type OpsTaskId =
   | 'octopus.daily_sources'
   | 'octopus.feed_collect'
   | 'octopus.global_scrape'
@@ -13,14 +13,14 @@ export type OpsTaskId =
   | 'site.people_avatars'
   | 'site.full_build'
 
-export interface OpsTaskSpec {
+interface OpsTaskSpec {
   repo: 'dooocs/octopus' | 'dooocs/ahaIndexSync' | 'dooocs/ahaIndex2'
   workflow: string
   ref: string
   validateInputs: (raw: Record<string, unknown>) => Record<string, string>
 }
 
-export const ALLOWED_REPOS = [
+const ALLOWED_REPOS = [
   'dooocs/octopus',
   'dooocs/ahaIndexSync',
   'dooocs/ahaIndex2',
@@ -47,7 +47,7 @@ function asOptionalDate(val: unknown): string {
   return trimmed
 }
 
-export const OPS_TASKS: Record<OpsTaskId, OpsTaskSpec> = {
+const OPS_TASKS: Record<OpsTaskId, OpsTaskSpec> = {
   'octopus.daily_sources': {
     repo: 'dooocs/octopus',
     workflow: 'daily_sources.yml',
@@ -157,20 +157,41 @@ export const OPS_TASKS: Record<OpsTaskId, OpsTaskSpec> = {
   },
 }
 
+function normalizeOriginHost(hostOrUrl?: string): string | null {
+  if (!hostOrUrl) return null
+  const trimmed = hostOrUrl.trim()
+  if (!trimmed) return null
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return trimmed.replace(/\/+$/, '')
+  }
+  return `https://${trimmed.replace(/\/+$/, '')}`
+}
+
 function allowedOrigins(env: EnvGetter): Set<string> {
   const raw =
     env('ADMIN_OPS_ALLOWED_ORIGINS') ||
     'https://admin.amazingindex.com,http://localhost:3000,http://127.0.0.1:3000'
-  return new Set(
+  const origins = new Set(
     raw
       .split(',')
-      .map((s) => s.trim())
+      .map((s) => s.trim().replace(/\/+$/, ''))
       .filter(Boolean),
   )
+
+  for (const vercelHost of [
+    env('VERCEL_URL'),
+    env('VERCEL_BRANCH_URL'),
+    env('VERCEL_PROJECT_PRODUCTION_URL'),
+  ]) {
+    const normalized = normalizeOriginHost(vercelHost)
+    if (normalized) origins.add(normalized)
+  }
+
+  return origins
 }
 
 function allowedAdminIds(env: EnvGetter): Set<string> {
-  const raw = env('ADMIN_OPS_ALLOWED_USER_IDS') || ''
+  const raw = env('ADMIN_OPS_ALLOWED_USER_IDS') || env('VITE_AHA_ALIYUN_ADMIN_USER_IDS') || ''
   return new Set(
     raw
       .split(',')
@@ -179,27 +200,43 @@ function allowedAdminIds(env: EnvGetter): Set<string> {
   )
 }
 
+interface AuthorizedAdmin {
+  id: string
+  email: string | null
+  supabaseUrl: string
+  serviceRoleKey: string
+}
+
 async function authorizeAdmin(
   request: Request,
   env: EnvGetter,
   fetcher: typeof fetch,
-): Promise<{ id: string; email: string | null; supabaseUrl: string; serviceRoleKey: string } | { error: string; status: number }> {
+): Promise<AuthorizedAdmin | { error: string; status: number }> {
   const authHeader = request.headers.get('authorization') || ''
   if (!authHeader.startsWith('Bearer ')) {
     return { error: 'login_required', status: 401 }
   }
 
-  const supabaseUrl = (env('SUPABASE_LOCAL_URL') || env('SUPABASE_URL') || '').replace(/\/+$/, '')
+  const supabaseUrl = (
+    env('SUPABASE_URL') ||
+    env('VITE_AHA_ALIYUN_SUPABASE_URL') ||
+    ''
+  ).replace(/\/+$/, '')
   const serviceRoleKey = env('SUPABASE_SERVICE_ROLE_KEY') || ''
+  const authApiKey =
+    serviceRoleKey ||
+    env('VITE_AHA_ALIYUN_SUPABASE_PUBLISHABLE_KEY') ||
+    env('VITE_AHA_ALIYUN_SUPABASE_ANON_KEY') ||
+    ''
   const allowedIds = allowedAdminIds(env)
 
-  if (!supabaseUrl || !serviceRoleKey || allowedIds.size === 0) {
+  if (!supabaseUrl || !authApiKey || allowedIds.size === 0) {
     return { error: 'service_unavailable', status: 503 }
   }
 
   const authRes = await fetcher(`${supabaseUrl}/auth/v1/user`, {
     headers: {
-      apikey: serviceRoleKey,
+      apikey: authApiKey,
       Authorization: authHeader,
     },
     signal: AbortSignal.timeout(10000),
@@ -232,7 +269,7 @@ async function authorizeAdmin(
 }
 
 async function writeAuditLog(
-  actor: { id: string; email: string | null; supabaseUrl: string; serviceRoleKey: string },
+  actor: AuthorizedAdmin,
   entry: {
     action: string
     target_repo: string
@@ -243,6 +280,7 @@ async function writeAuditLog(
   },
   fetcher: typeof fetch,
 ) {
+  if (!actor.serviceRoleKey) return
   try {
     await fetcher(`${actor.supabaseUrl}/rest/v1/admin_audit_logs`, {
       method: 'POST',
@@ -279,12 +317,12 @@ function githubHeaders(token: string): Record<string, string> {
   }
 }
 
-export async function handleAdminOps(
+async function handleAdminOps(
   request: Request,
   env: EnvGetter,
   fetcher: typeof fetch = fetch,
 ): Promise<Response> {
-  const origin = request.headers.get('origin') || ''
+  const origin = (request.headers.get('origin') || '').replace(/\/+$/, '')
   const origins = allowedOrigins(env)
   const originAllowed = !origin || origins.has(origin)
 
@@ -292,7 +330,7 @@ export async function handleAdminOps(
     'Content-Type': 'application/json',
     'Cache-Control': 'no-store',
     Vary: 'Origin',
-    'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
+    'Access-Control-Allow-Headers': 'authorization, content-type',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
   })
   if (origin && originAllowed) {
@@ -482,4 +520,10 @@ export async function handleAdminOps(
   }
 
   return reply({ error: 'unknown_action' }, 400)
+}
+
+export default {
+  async fetch(request: Request): Promise<Response> {
+    return handleAdminOps(request, (name) => process.env[name])
+  },
 }

@@ -16,7 +16,7 @@ import ToggleSwitch from '@/components/ToggleSwitch.vue'
 
 const emit = defineEmits<{ navigate: [tab: string] }>()
 
-const { supabase, SUPABASE_URL, SUPABASE_ANON_KEY } = useSupabase()
+const { supabase } = useSupabase()
 const { showToast } = useToast()
 
 // Today's health snapshot from Supabase tables directly
@@ -121,7 +121,7 @@ async function loadOpsRuns() {
   loadingRuns.value = true
   opsServiceUnavailable.value = ''
   try {
-    const data = await fetchOpsRuns(supabase.value, SUPABASE_URL, SUPABASE_ANON_KEY, 8)
+    const data = await fetchOpsRuns(supabase.value, 8)
     opsRuns.value = data.runs || []
     opsErrors.value = data.errors || {}
   } catch (e: any) {
@@ -129,9 +129,9 @@ async function loadOpsRuns() {
     const msg = e?.message || String(e)
     if (e?.status === 404 || msg.includes('Failed to fetch') || msg.includes('gh_token_not_configured')) {
       opsServiceUnavailable.value =
-        '尚未检测到已部署的 admin-ops Edge Function 或未配置 GH_OPS_PAT。请先按 supabase/functions/admin-ops/README.md 部署函数并配置 Secrets。'
+        '尚未在 Vercel 配置 GH_OPS_PAT（或当前为本地 Vite 未启动 /api/admin-ops）。请在 Vercel 项目环境变量中添加 GH_OPS_PAT（可选 SUPABASE_SERVICE_ROLE_KEY 用于审计日志），详见 README.md。'
     } else {
-      opsServiceUnavailable.value = `无法连接 admin-ops：${msg}`
+      opsServiceUnavailable.value = `无法连接 /api/admin-ops：${msg}`
     }
   } finally {
     loadingRuns.value = false
@@ -161,7 +161,7 @@ async function handleDispatch(card: OpsTaskCard) {
 
   dispatchingId.value = card.id
   try {
-    await dispatchOpsTask(supabase.value, SUPABASE_URL, SUPABASE_ANON_KEY, card.id, inputs)
+    await dispatchOpsTask(supabase.value, card.id, inputs)
     showToast(`已触发 ${card.label}，稍后刷新查看运行状态`)
     window.setTimeout(() => {
       void loadOpsRuns()
@@ -178,7 +178,7 @@ async function handleCancel(run: OpsRunItem) {
   if (!confirm(`确定取消 ${run.repo} 的运行 #${run.id} (${run.workflow_name}) 吗？`)) return
   cancelingId.value = run.id
   try {
-    await cancelOpsRun(supabase.value, SUPABASE_URL, SUPABASE_ANON_KEY, run.repo, run.id)
+    await cancelOpsRun(supabase.value, run.repo, run.id)
     showToast(`已请求取消 #${run.id}`)
     window.setTimeout(() => {
       void loadOpsRuns()
