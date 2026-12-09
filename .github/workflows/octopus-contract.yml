@@ -1,0 +1,24 @@
+name: Check Octopus channel contract
+
+on:
+  pull_request:
+    paths: ['src/generated/octopus_scraper_specs.json', '.github/workflows/octopus-contract.yml']
+  push:
+    branches: [main]
+    paths: ['src/generated/octopus_scraper_specs.json', '.github/workflows/octopus-contract.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: dooocs/octopus
+          ref: fe033eddc5aabc42a5b3d58c96c1e5242087ef25
+          path: upstream-octopus
+          persist-credentials: false
+      - run: cmp upstream-octopus/contracts/scraper_specs.json src/generated/octopus_scraper_specs.json

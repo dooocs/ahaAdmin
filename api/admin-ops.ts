@@ -1,6 +1,8 @@
 type EnvGetter = (name: string) => string | undefined
 
 type OpsTaskId =
+  | 'octopus.weekly_sources'
+  | 'sync.plan_break'
   | 'octopus.daily_sources'
   | 'octopus.feed_collect'
   | 'octopus.global_scrape'
@@ -43,11 +45,21 @@ function asOptionalDate(val: unknown): string {
   if (typeof val !== 'string') throw new Error('invalid_date_input')
   const trimmed = val.trim()
   if (!trimmed) return ''
-  if (!DATE_RE.test(trimmed)) throw new Error('invalid_date_input')
+  const parsed = new Date(trimmed + 'T00:00:00Z')
+  if (!DATE_RE.test(trimmed) || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== trimmed) {
+    throw new Error('invalid_date_input')
+  }
   return trimmed
 }
 
 const OPS_TASKS: Record<OpsTaskId, OpsTaskSpec> = {
+  'octopus.weekly_sources': {
+    repo: 'dooocs/octopus', workflow: 'weekly_sources.yml', ref: 'main', validateInputs: () => ({}),
+  },
+  'sync.plan_break': {
+    repo: 'dooocs/ahaIndexSync', workflow: 'daily_break.yml', ref: 'main',
+    validateInputs: (raw) => ({ start: asOptionalDate(raw.start) }),
+  },
   'octopus.daily_sources': {
     repo: 'dooocs/octopus',
     workflow: 'daily_sources.yml',

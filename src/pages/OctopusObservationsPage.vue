@@ -236,7 +236,10 @@ onMounted(loadItems)
             <div class="flex items-center gap-3 mt-1.5 text-xs font-mono text-text-dim flex-wrap">
               <span>ID: {{ selectedRow.id }}</span>
               <span v-if="selectedRow.source_published_date">源发布: {{ formatTime(selectedRow.source_published_date) }}</span>
-              <span v-if="selectedRow.author_id">作者: {{ selectedRow.author_id }}</span>
+              <span v-if="selectedRow.source_type">来源 {{selectedRow.source_type}} / {{selectedRow.sub_source_type}}</span>
+              <span v-if="selectedRow.created_date">采集 {{formatTime(selectedRow.created_date)}}</span>
+              <a v-if="selectedRow.author_url && /^https?:\/\//i.test(selectedRow.author_url)" :href="selectedRow.author_url" target="_blank" rel="noreferrer">{{selectedRow.author_id || '作者主页'}} ↗</a>
+              <span v-else-if="selectedRow.author_id">作者 {{ selectedRow.author_id }}</span>
             </div>
           </div>
           <div class="detail-actions">

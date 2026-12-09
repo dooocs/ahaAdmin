@@ -48,6 +48,7 @@ const tabs = [
     { key: 'cfgsettings', label: '系统设置', icon: 'gear' },
   ]},
   { section: '动态与监控', items: [
+    { key: 'daily-break', label: '每日茶歇', icon: 'book' },
     { key: 'feed-posts', label: '动态流内容', icon: 'message' },
     { key: 'runs', label: 'Pipeline 运行', icon: 'pulse' },
     { key: 'analytics', label: '每日爆点分析', icon: 'chart' },
@@ -76,7 +77,7 @@ async function handleLogout() {
     <div class="logo">
       <div class="logo-icon">A</div>
       <div>
-        <div class="logo-text">AHA Index</div>
+        <div class="logo-text">ahaAdmin</div>
         <div class="logo-sub">Admin Console</div>
       </div>
     </div>
@@ -88,7 +89,7 @@ async function handleLogout() {
           v-for="item in section.items"
           :key="item.key"
           :class="['nav-item', currentTab === item.key ? 'active' : '']"
-          @click="$emit('update:currentTab', item.key)"
+          :href="'?tab=' + item.key" @click.prevent="$emit('update:currentTab', item.key)"
         >
           <div class="nav-icon">
             <!-- zap -->

@@ -89,6 +89,7 @@ const stats = computed(() => ({
   total: configs.value.length,
   enabled: configs.value.filter((c) => c.enabled).length,
   daily: configs.value.filter((c) => c.enabled && c.collection_schedule === 'daily').length,
+  weekly: configs.value.filter((c) => c.enabled && c.collection_schedule === 'weekly').length,
   channels: new Set(configs.value.map((c) => c.scraper)).size,
 }))
 
@@ -247,7 +248,7 @@ const modal = reactive({
   scraper: '',
   priority: 10,
   enabled: true,
-  daily: false,
+  schedule: '' as '' | 'daily' | 'weekly',
   sourceType: '',
   subSourceType: '',
   itemType: '',
@@ -277,7 +278,7 @@ function openCreate(channel?: ScraperChannel) {
   modal.name = nextName
   modal.priority = 10
   modal.enabled = true
-  modal.daily = false
+  modal.schedule = ch.type === 'reviewed_photos' ? 'weekly' : ''
   modal.sourceType = ch.sourceType
   modal.subSourceType = slugify(nextName) || ch.type
   modal.itemType = ch.itemType
@@ -294,7 +295,7 @@ function openEdit(row: ScraperConfigRow) {
   modal.name = row.name
   modal.priority = row.priority ?? 10
   modal.enabled = row.enabled
-  modal.daily = row.collection_schedule === 'daily'
+  modal.schedule = row.collection_schedule || ''
   modal.sourceType = row.source_type
   modal.subSourceType = row.sub_source_type
   modal.itemType = row.item_type
@@ -310,6 +311,7 @@ function handleScraperChange() {
   if (!ch) return
   const nextName = defaultNameFor(ch)
   modal.name = nextName
+  modal.schedule = ch.type === 'reviewed_photos' ? 'weekly' : ''
   modal.sourceType = ch.sourceType
   modal.subSourceType = slugify(nextName) || ch.type
   modal.itemType = ch.itemType
@@ -358,7 +360,7 @@ async function saveModal() {
       name: modal.name.trim(),
       scraper: modal.scraper.trim(),
       enabled: modal.enabled,
-      collection_schedule: modal.daily ? 'daily' : null,
+      collection_schedule: modal.scraper === 'reviewed_photos' ? 'weekly' : modal.schedule || null,
       article_context: parsedContext as Record<string, JsonValue>,
       priority: Number(modal.priority) || 0,
       source_type: modal.sourceType.trim(),
@@ -390,7 +392,7 @@ onMounted(loadItems)
           <div>
             <div class="list-pane-title">Octopus 采集源</div>
             <div class="text-[11px] font-mono text-text-dim mt-0.5">
-              启用 {{ stats.enabled }}/{{ stats.total }} · 每日 {{ stats.daily }}
+              启用 {{ stats.enabled }}/{{ stats.total }} · 每日 {{ stats.daily }} · 每周 {{ stats.weekly }}
             </div>
           </div>
           <button class="btn-new" @click="openCreate()">
@@ -501,7 +503,8 @@ onMounted(loadItems)
                       <td class="px-3 py-2 font-mono text-accent-bright">{{ row.sub_source_type }}</td>
                       <td class="px-3 py-2">
                         <span v-if="row.collection_schedule === 'daily'" class="card-tag tag-done">每日</span>
-                        <span v-else class="card-tag">其他</span>
+                        <span v-else-if="row.collection_schedule === 'weekly'" class="card-tag tag-processing">每周</span>
+                        <span v-else class="card-tag">手动</span>
                       </td>
                       <td class="px-3 py-2 font-mono text-text-dim">{{ formatTime(row.updated_date) }}</td>
                       <td class="px-3 py-2">
@@ -565,6 +568,7 @@ onMounted(loadItems)
                     <span class="text-sm font-bold text-text">{{ row.name }}</span>
                     <span :class="['card-tag', row.enabled ? 'tag-done' : '']">{{ row.enabled ? '启用' : '停用' }}</span>
                     <span v-if="row.collection_schedule === 'daily'" class="card-tag tag-processing">每日采集</span>
+                    <span v-if="row.collection_schedule === 'weekly'" class="card-tag tag-processing">每周采集</span>
                     <span class="card-tag font-mono">P{{ row.priority }}</span>
                     <span v-for="dep in (references.get(row.id) || [])" :key="dep.id" class="card-tag" style="color:var(--orange); border-color:rgba(245,166,35,0.35);">
                       依赖: {{ dep.name }}
@@ -653,8 +657,8 @@ onMounted(loadItems)
             <ToggleSwitch v-model="modal.enabled" />
           </div>
           <div class="form-toggle-row" style="align-self:end; padding-bottom:6px;">
-            <span class="form-toggle-label">加入每日采集</span>
-            <ToggleSwitch v-model="modal.daily" />
+            <label class="form-toggle-label" for="source-frequency">采集频率</label>
+            <select id="source-frequency" class="form-select" v-model="modal.schedule" :disabled="modal.scraper === 'reviewed_photos'"><option value="">手动</option><option value="daily">每日</option><option value="weekly">每周</option></select>
           </div>
         </div>
 

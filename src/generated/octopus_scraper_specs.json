@@ -1998,6 +1998,135 @@
     "description": "抓取指定 subreddit 过去 24 小时的高分讨论（t=day）。有 REDDIT_CLIENT_ID/SECRET 时走 OAuth，否则走公开 JSON；JSON 被拒（GitHub Actions IP 常见 403）时退回 RSS。keep_top>0 时只保留最热的 N 条。"
   },
   {
+    "scraper": "reviewed_photos",
+    "label": "已授权茶歇图片",
+    "group": "Editorial",
+    "default_source_type": "editorial",
+    "default_item_type": "photo",
+    "input_schema_version": 1,
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "source",
+        "fetch",
+        "filters",
+        "enrich"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "slot": {
+              "type": "string",
+              "enum": [
+                "portrait",
+                "pet"
+              ]
+            },
+            "photos": {
+              "type": "array",
+              "maxItems": 500,
+              "items": {
+                "type": "object",
+                "required": [
+                  "src",
+                  "source_url",
+                  "caption",
+                  "credit",
+                  "license",
+                  "license_url"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "src": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "source_url": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "caption": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "credit": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "license": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "license_url": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "slot",
+            "photos"
+          ]
+        },
+        "fetch": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 40
+            }
+          }
+        },
+        "filters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        },
+        "enrich": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "enum": []
+              },
+              "when": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    "default_input": {
+      "source": {
+        "slot": "pet",
+        "photos": []
+      },
+      "fetch": {
+        "limit": 14
+      },
+      "filters": {},
+      "enrich": []
+    },
+    "required_secrets": [],
+    "supported_enrichers": [],
+    "rate_limit": {},
+    "description": "从已核对使用权的摄影清单补充库存。每条保留原作、作者、许可及图片链接。"
+  },
+  {
     "scraper": "rss",
     "label": "RSS Feed",
     "group": "Website",
