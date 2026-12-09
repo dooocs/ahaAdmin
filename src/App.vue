@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, onMounted } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
 import { useSupabase } from '@/composables/useSupabase'
 import { useSettings } from '@/composables/useSettings'
 import { useToast } from '@/composables/useToast'
@@ -9,6 +9,8 @@ import AppToast from '@/components/AppToast.vue'
 import LoginScreen from '@/components/LoginScreen.vue'
 import SettingsModal from '@/components/SettingsModal.vue'
 
+import DailyBreakPage from '@/pages/DailyBreakPage.vue'
+import { readAdminRoute, adminHref } from '@/lib/adminRoute'
 import OpsCenterPage from '@/pages/OpsCenterPage.vue'
 import OctopusConfigsPage from '@/pages/OctopusConfigsPage.vue'
 import OctopusObservationsPage from '@/pages/OctopusObservationsPage.vue'
@@ -32,11 +34,13 @@ const { authLoading, isLoggedIn, handleAuthSession, setupAuthListener, reinit } 
 const { settings, loadSettings, saveSettings } = useSettings()
 const { showToast } = useToast()
 
-const currentTab = ref('ops-center')
+const route = readAdminRoute(location.search)
+const currentTab = ref(route.tab)
+const dailyBreakPage = ref<InstanceType<typeof DailyBreakPage>>()
 const showSettings = ref(false)
-const octopusLogFocusDate = ref('')
-const octopusLogFocusRunId = ref('')
-const displayFocusDate = ref('')
+const octopusLogFocusDate = ref(route.tab === 'octp-logs' ? route.date : '')
+const octopusLogFocusRunId = ref(route.run)
+const displayFocusDate = ref(route.tab === 'display' ? route.date : '')
 
 const opsCenterPage = ref<InstanceType<typeof OpsCenterPage>>()
 const octopusConfigsPage = ref<InstanceType<typeof OctopusConfigsPage>>()
@@ -59,6 +63,7 @@ const analyticsPage = ref<InstanceType<typeof AnalyticsPage>>()
 
 function reloadCurrentTab() {
   const loaders: Record<string, () => void> = {
+    'daily-break': () => dailyBreakPage.value?.loadItems(),
     'ops-center': () => opsCenterPage.value?.loadItems(),
     'octp-configs': () => octopusConfigsPage.value?.loadItems(),
     'octp-observations': () => octopusObservationsPage.value?.loadItems(),
@@ -81,19 +86,26 @@ function reloadCurrentTab() {
   loaders[currentTab.value]?.()
 }
 
-function navigateToTab(tab: string) {
-  currentTab.value = tab
+function restoreRoute() {
+  const route = readAdminRoute(location.search)
+  currentTab.value = route.tab
+  octopusLogFocusDate.value = route.tab === 'octp-logs' ? route.date : ''
+  octopusLogFocusRunId.value = route.run
+  displayFocusDate.value = route.tab === 'display' ? route.date : ''
+}
+
+function navigateToTab(tab: string, date = '', run = '') {
+  const href = adminHref({ tab, date, run })
+  if (location.pathname + location.search !== href) history.pushState(null, '', href)
+  restoreRoute()
 }
 
 function openOctopusRunLogs(payload: { date?: string; runId?: string }) {
-  octopusLogFocusDate.value = payload.date || ''
-  octopusLogFocusRunId.value = payload.runId || ''
-  currentTab.value = 'octp-logs'
+  navigateToTab('octp-logs', payload.date, payload.runId)
 }
 
 function openDisplayForDate(date: string) {
-  displayFocusDate.value = date
-  currentTab.value = 'display'
+  navigateToTab('display', date)
 }
 
 function handleEnvChange() {
@@ -110,7 +122,14 @@ const octopusConfigCount = ref(0)
 const subscribedSourceCount = ref(0)
 
 onMounted(async () => {
+  window.addEventListener('popstate', restoreRoute)
   await handleAuthSession()
+  const saved = sessionStorage.getItem('aha-admin-return')
+  if (isLoggedIn.value && saved) {
+    sessionStorage.removeItem('aha-admin-return')
+    history.replaceState(null, '', adminHref(readAdminRoute(saved)))
+    restoreRoute()
+  }
   loadSettings()
 
   setupAuthListener(() => {
@@ -121,6 +140,7 @@ onMounted(async () => {
     reloadCurrentTab()
   }
 })
+onUnmounted(() => window.removeEventListener('popstate', restoreRoute))
 </script>
 
 <template>
@@ -139,7 +159,7 @@ onMounted(async () => {
   <!-- Main App -->
   <div v-else class="flex h-screen w-full overflow-hidden" style="background: var(--bg); color: var(--text); font-family: var(--sans);">
     <AppSidebar
-      v-model:current-tab="currentTab"
+      :current-tab="currentTab" @update:current-tab="navigateToTab"
       :octopus-config-count="octopusConfigCount"
       :raw-count="0"
       :processed-count="0"
@@ -151,6 +171,7 @@ onMounted(async () => {
     />
 
     <div class="main">
+      <DailyBreakPage v-if="currentTab === 'daily-break'" ref="dailyBreakPage" @configure="navigateToTab('octp-configs')" />
       <OpsCenterPage v-if="currentTab === 'ops-center'" ref="opsCenterPage" @navigate="navigateToTab" />
       <OctopusConfigsPage v-if="currentTab === 'octp-configs'" ref="octopusConfigsPage" @count="octopusConfigCount = $event" />
       <OctopusObservationsPage v-if="currentTab === 'octp-observations'" ref="octopusObservationsPage" />

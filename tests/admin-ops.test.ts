@@ -446,3 +446,16 @@ test('syntaxHighlightJson escapes HTML tags to prevent stored XSS', async () => 
   assert.ok(highlighted.includes('&lt;script&gt;'))
 })
 
+
+test('weekly collection and seven-day planning dispatch their fixed workflows', async () => {
+  await withMockRuntime({}, async (calls) => {
+    for (const [task, name] of [['octopus.weekly_sources','weekly_sources.yml'],['sync.plan_break','daily_break.yml']]) {
+      const res = await adminOpsEndpoint.fetch(makeRequest({action:'dispatch',task,inputs:{start:'2026-12-09',ref:'other'}}))
+      assert.equal(res.status,200)
+      const call = calls.find(c=>c.url.endsWith('/'+name+'/dispatches'))
+      assert.deepEqual(call?.body,task === 'sync.plan_break' ? {ref:'main',inputs:{start:'2026-12-09'}} : {ref:'main'})
+    }
+    const res = await adminOpsEndpoint.fetch(makeRequest({action:'dispatch',task:'sync.plan_break',inputs:{start:'2026-02-30'}}))
+    assert.equal(res.status,400)
+  })
+})

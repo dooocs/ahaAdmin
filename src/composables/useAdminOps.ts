@@ -38,6 +38,15 @@ export interface OpsTaskCard {
 
 export const OPS_TASK_CARDS: OpsTaskCard[] = [
   {
+    id: 'octopus.weekly_sources', group: 'octopus', label: '每周补库', workflow: 'weekly_sources.yml',
+    repo: 'dooocs/octopus', description: '归档每周采集源中的新素材，同周重复触发会复用已完成批次。', fields: [],
+  },
+  {
+    id: 'sync.plan_break', group: 'sync', label: '排七天茶歇', workflow: 'daily_break.yml',
+    repo: 'dooocs/ahaIndexSync', description: '从指定日期起补齐七日排期，保留已有排期。',
+    fields: [{ key: 'start', label: '首日（留空为下周一）', type: 'date', defaultValue: '' }],
+  },
+  {
     id: 'octopus.daily_sources',
     group: 'octopus',
     label: '每日采集 (Daily Sources)',

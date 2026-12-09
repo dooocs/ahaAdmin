@@ -1,5 +1,6 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js'
 import { ref, shallowRef } from 'vue'
+import { readAdminRoute, adminHref } from '@/lib/adminRoute'
 import { readSupabaseConfig } from './supabaseConfig'
 
 const {
@@ -57,6 +58,7 @@ export function useSupabase() {
     try {
       clearStaleAuth()
       reinit()
+      sessionStorage.setItem('aha-admin-return', adminHref(readAdminRoute(location.search)).slice(1))
       const { data, error } = await supabaseRef.value.auth.signInWithOAuth({
         provider: 'github',
         options: { redirectTo: window.location.origin }
