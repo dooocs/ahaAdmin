@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref } from 'vue'
 import { useSettings } from '@/composables/useSettings'
 
 import AppSidebar from '@/components/AppSidebar.vue'
@@ -105,7 +105,8 @@ function handleSaveSettings() {
 const octopusConfigCount = ref(0)
 const subscribedSourceCount = ref(0)
 
-onMounted(loadSettings)
+// Restore the selected environment before any child starts reading its tables.
+loadSettings()
 </script>
 
 <template>
