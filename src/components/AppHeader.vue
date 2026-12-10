@@ -11,6 +11,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ navigate: [tab: OwnerTab]; environment: [test: boolean]; settings: [] }>()
 const currentGroup = computed(() => ownerGroups.find(g => g.items.some(item => item.id === props.tab)))
+const productionSite = computed(() => props.tab === 'site-release' || props.tab === 'live-content')
 const header = ref<HTMLElement>()
 watch(() => props.tab, () => {
   header.value?.querySelectorAll<HTMLElement>('.owner-groups [aria-pressed="true"], .owner-tabs [aria-current="page"]').forEach(button => {
@@ -27,7 +28,8 @@ watch(() => props.tab, () => {
           @click="currentGroup !== group && emit('navigate', group.items[0].id)">{{ group.label }}</button>
       </nav>
       <div class="header-settings">
-        <select aria-label="管理环境" :value="isTest ? 'test' : 'prod'"
+        <select aria-label="管理环境" :disabled="productionSite" :title="productionSite ? '当前查看正式站点' : '切换管理环境'"
+          :value="!productionSite && isTest ? 'test' : 'prod'"
           @change="emit('environment', ($event.target as HTMLSelectElement).value === 'test')">
           <option value="prod">生产</option><option value="test">测试</option>
         </select>

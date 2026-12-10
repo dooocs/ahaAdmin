@@ -47,6 +47,7 @@ function openDisplayForDate(date: string) {
 <template>
   <div class="owner-workspace">
     <div class="main">
+      <OpsCenterPage v-if="currentTab === 'site-release'" release-only @navigate="navigateToTab" />
       <OpsCenterPage v-if="currentTab === 'ops-center'" @navigate="navigateToTab" />
       <OctopusConfigsPage v-if="currentTab === 'octp-configs'" @count="emit('count', 'octp-configs', $event)" />
       <OctopusObservationsPage v-if="currentTab === 'octp-observations'" />

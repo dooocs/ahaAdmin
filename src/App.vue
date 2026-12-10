@@ -16,6 +16,11 @@ const { settings, loadSettings, saveSettings, setEnv } = useSettings()
 const { showToast } = useToast()
 const publicPage = ref<PublicPage>('overview')
 const ownerTab = ref<OwnerTab | null>(null)
+const showPublicBoard = computed(() => !isLoggedIn.value || !ownerTab.value || ownerTab.value === 'live-content')
+const boardPage = computed<PublicPage>({
+  get: () => ownerTab.value === 'live-content' ? 'published' : publicPage.value,
+  set: value => { publicPage.value = value },
+})
 const counts = ref<Partial<Record<OwnerTab, number>>>({})
 const showSettings = ref(false)
 const settingsRevision = ref(0)
@@ -59,11 +64,11 @@ function applySettings() {
       <AppHeader :owner="isLoggedIn" :tab="ownerTab" :public-title="publicTitle"
         :counts="counts" :is-test="settings.isTest" @navigate="ownerTab = $event"
         @environment="updateEnvironment" @settings="showSettings = true" />
-      <main class="board-main" :class="{ 'management-view': isLoggedIn && ownerTab }">
+      <main class="board-main" :class="{ 'management-view': !showPublicBoard }">
         <KeepAlive>
-          <PublicBoard v-if="!isLoggedIn || !ownerTab" v-model:page="publicPage" />
+          <PublicBoard v-if="showPublicBoard" v-model:page="boardPage" />
         </KeepAlive>
-        <Suspense v-if="isLoggedIn && ownerTab">
+        <Suspense v-if="!showPublicBoard">
           <OwnerWorkspace :key="settingsRevision" v-model:tab="ownerTab" @count="(tab, count) => counts[tab] = count" />
           <template #fallback><p role="status" class="board-note">正在打开管理页面…</p></template>
         </Suspense>
