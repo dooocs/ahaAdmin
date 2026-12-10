@@ -2,19 +2,35 @@
 import { computed } from 'vue'
 import BrandMark from './BrandMark.vue'
 import { useSupabase } from '../composables/useSupabase'
-import { isPublicPage, type PageId, type Section } from '../navigation/workspace'
+import { sections, isPublicPage, type PageId, type Section } from '../navigation/workspace'
 
 const props = defineProps<{ section: Section; active: PageId; counts: Partial<Record<PageId, number>>; isTest: boolean }>()
 const emit = defineEmits<{ navigate: [page: PageId]; environment: [test: boolean]; settings: [] }>()
 const { isLoggedIn, authUser, authBusy, loginWithGithub, logout } = useSupabase()
 const items = computed(() => props.section.items.filter(item => isLoggedIn.value || isPublicPage(item.id)))
 const productionSite = computed(() => props.active === 'published' || props.active === 'site-release')
+const icons: Record<Section['id'], string> = {
+  dashboard: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+  collect: 'M4 13l3-8h10l3 8v6H4z M4 13h5l1 3h4l1-3h5',
+  process: 'M4 7h16M4 17h16 M9 4v6M15 14v6',
+  display: 'M3 4h18v13H3z M8 21h8M12 17v4',
+  operations: 'M2 12h5l3-7 4 14 3-7h5',
+}
 </script>
 
 <template>
   <aside class="board-side">
     <div class="mast-logo"><BrandMark /></div>
-    <nav :aria-label="section.label + '明细'">
+    <nav class="stage-list" aria-label="主导航">
+      <button v-for="group in sections" :key="group.id" type="button"
+        :aria-current="group.id === section.id ? 'true' : undefined"
+        @click="group.id !== section.id && emit('navigate',group.items[0].id)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path :d="icons[group.id]" /></svg>
+        {{ group.label }}
+      </button>
+    </nav>
+    <div class="menu-caption">{{ section.label }}明细</div>
+    <nav class="detail-links" :aria-label="section.label + '明细'">
       <button v-for="item in items" :key="item.id" type="button"
         :aria-current="active === item.id ? 'page' : undefined"
         @click="emit('navigate', item.id)">{{ item.label }}<small v-if="counts[item.id]">{{ counts[item.id] }}</small></button>

@@ -15,6 +15,9 @@ const { isLoggedIn, setupAuthListener } = useSupabase()
 const { settings, loadSettings, saveSettings, setEnv } = useSettings()
 const { showToast } = useToast()
 const active = ref<PageId>('overview')
+const today = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10)
+const dates = Array.from({ length: 7 }, (_, offset) => new Date(Date.parse(today) - offset * 86400_000).toISOString().slice(0, 10))
+const date = ref(today)
 const section = computed(() => sections.find(s => s.items.some(item => item.id === active.value))!)
 const publicPage = computed(() => isPublicPage(active.value) ? active.value : null)
 const ownerTab = computed(() => isLoggedIn.value && !isPublicPage(active.value) ? active.value : null)
@@ -54,12 +57,12 @@ function applySettings() {
 
 <template>
   <div class="editorial">
-    <AppHeader :active="section.id" @select="next => next.id !== section.id && navigate(next.items[0].id)" />
+    <AppHeader :section="section.label" :dates="dates" :editable="!!publicPage" v-model:date="date" />
     <AppSidebar :section="section" :active="active" :counts="counts" :is-test="settings.isTest"
       @navigate="navigate" @environment="updateEnvironment" @settings="showSettings = true" />
     <main class="board-main" :class="{ 'management-view': ownerTab }">
       <KeepAlive>
-        <PublicBoard v-if="publicPage" :page="publicPage" @update:page="navigate" />
+        <PublicBoard v-if="publicPage" :page="publicPage" :date="date" :today="today" @update:page="navigate" />
       </KeepAlive>
       <Suspense v-if="ownerTab">
         <OwnerWorkspace :key="settingsRevision" :tab="ownerTab" @update:tab="navigate"
