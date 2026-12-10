@@ -14,10 +14,7 @@ function publicItem(id: PublicPage) {
 
 export const sections = [
   { id: 'dashboard', label: '大盘', items: [
-    publicItem('overview'), publicItem('workflows'),
-    { id: 'ops-center', label: '任务调度' },
-    { id: 'runs', label: '运行批次' },
-    { id: 'cfgsettings', label: '系统设置' },
+    publicItem('overview'),
   ] },
   { id: 'collect', label: '采集', items: [
     publicItem('collection'),
@@ -43,6 +40,12 @@ export const sections = [
     { id: 'site-release', label: '站点发布任务' },
     { id: 'archives', label: '归档核对' },
     { id: 'analytics', label: '内容表现分析' },
+  ] },
+  { id: 'operations', label: '运维', items: [
+    publicItem('workflows'),
+    { id: 'ops-center', label: '任务调度' },
+    { id: 'runs', label: '运行批次' },
+    { id: 'cfgsettings', label: '系统设置' },
   ] },
 ] as const
 

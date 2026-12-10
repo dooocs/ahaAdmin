@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, toRefs, onDeactivated } from 'vue'
 import { publicPageLabels, pipelineStages as stages, type PublicPage } from '../navigation/workspace'
+import BoardDrawer, { type BoardDetail } from '../components/BoardDrawer.vue'
 import { useSupabase } from '../composables/useSupabase'
 
 const page = defineModel<PublicPage>('page', { required: true })
-const { isLoggedIn, authUser, authLoading, authError } = useSupabase()
+const { authError } = useSupabase()
+const props = defineProps<{ date: string; today: string }>()
+const { date, today } = toRefs(props)
 const businesses = [
   { id: 'daily', label: 'AI 日报', keys: ['daily-collect','daily-process','daily-build'] },
   { id: 'feed', label: 'X 动态', keys: ['feed-process','feed-process','feed-build'] },
@@ -24,18 +27,19 @@ type Run = { status: string; time: string | null }
 type Edition = { date: string; count: number; title: string; source: string }
 type Post = { author: string; published: string; title: string; business: string }
 interface Board { date: string; archives: Edition[] | null; feed: Post[] | null; statuses: Record<string, Run> }
-const dayAt = (t: number) => new Date(t + 8 * 3600_000).toISOString().slice(0, 10)
-const days = Array.from({ length: 7 }, (_, index) => dayAt(Date.now() - index * 86400_000))
-const date = ref(days[0])
 const business = ref('all')
 const axis = ref('stage')
+const view = ref<'cards'|'table'>('cards')
+const lanes = ['采集', '加工', '展示']
+const mobileLane = ref(0)
 const board = ref<Board | null>(null)
 const loading = ref(true)
 const error = ref(false)
 const refresh = ref(0)
-const selected = ref<{ line: Business; stage: number } | null>(null)
+const selected = ref<BoardDetail | null>(null)
+onDeactivated(() => { selected.value = null })
 const lines = computed(() => businesses.filter(b => business.value === 'all' || b.id === business.value))
-const latest = computed(() => date.value === days[0])
+const latest = computed(() => date.value === today.value)
 watch([date,refresh], async (_, __, cleanup) => {
   const controller = new AbortController()
   cleanup(() => controller.abort())
@@ -54,7 +58,7 @@ watch([date,refresh], async (_, __, cleanup) => {
     if (!controller.signal.aborted) loading.value = false
   }
 }, { immediate: true })
-watch([page,business,axis], () => { selected.value = null })
+watch([page,business,axis,view], () => { selected.value = null })
 function state(line: Business, i: number) {
   const data = board.value
   if (!data) return 'unavailable'
@@ -84,44 +88,97 @@ const editions = computed(() => (board.value?.archives || []).filter(a => a.date
 const issues = computed(() => runs.value.filter(r => ['failure','timed_out','unavailable','cancelled'].includes(r.status || '')))
 const time = (value?: string | null) => value && !Number.isNaN(Date.parse(value)) ? new Date(value).toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai', hour:'2-digit', minute:'2-digit',hour12:false}) : '—'
 const pageTitle = computed(() => publicPageLabels[page.value])
+
+function openStage(line: Business, stage: number) {
+  const key = line.keys[Math.min(stage, 2)]
+  const fields = [
+    { label: '业务', value: line.label }, { label: '阶段', value: stages[stage] },
+    { label: '业务日', value: date.value }, { label: '状态', value: labels[state(line,stage)] },
+  ]
+  if (stage < 3) fields.push({ label: '开始时间', value: time(board.value?.statuses[key]?.time) })
+  if (stage === 2) fields.push({ label: '上线核验', value: labels[state(line,3)] })
+  selected.value = { title: stage === 3 ? line.label + '上线核验' : tasks[key], fields, note: detail(line,stage) }
+}
+function openRun(run: typeof runs.value[number]) {
+  const sources = businesses.filter(line => line.keys.includes(run.key))
+  selected.value = {
+    title: tasks[run.key],
+    fields: [{label:'业务', value:sources.map(line=>line.label).join('、')}, {label:'业务日',value:date.value},
+      {label:'开始时间',value:time(run.time)}, {label:'状态',value:labels[run.status || 'unavailable']}],
+    note: detail(sources[0], sources[0].keys.indexOf(run.key)),
+  }
+}
+function openEdition(item: Edition) {
+  selected.value = { title: item.title || '已归档日报', fields: [
+    {label:'业务',value:'AI 日报'},{label:'归档日期',value:item.date},{label:'收录',value:item.count+' 篇'},
+    {label:'头条来源',value:item.source || '—'}], note:'此记录来自主站已公开的日报归档。' }
+}
+function openPost(post: Post) {
+  selected.value = { title: post.author || '已发布动态', fields:[
+    {label:'业务',value:post.business === 'fitness' ? '运动图文' : 'X 动态'},
+    {label:'发布时间',value:post.published || '—'}, {label:'来源',value:'主站动态页'}], note:post.title }
+}
 </script>
 
 <template>
   <section class="board-content">
-      <div v-if="authError" role="status" class="board-note">{{ authError }}</div>
-      <div class="board-heading"><h1>{{ pageTitle }}</h1><span class="mode">{{ isLoggedIn ? '站主模式' : authUser && authLoading ? '正在验证' : '只读模式' }}</span></div>
-      <div class="filters"><div class="business-tabs" aria-label="业务线"><button v-for="b in [{id:'all',label:'全部业务'},...businesses]" :key="b.id" :aria-pressed="business===b.id" @click="business=b.id">{{ b.label }}</button></div>
-        <label class="day-picker">业务日 <select v-model="date" aria-label="业务日（北京时间）" title="北京时间 UTC+8"><option v-for="d in days" :key="d" :value="d">{{ d }}</option></select></label></div>
-      <div v-if="loading" class="board-note" role="status">正在读取运行记录和已发布内容…</div>
-      <div v-else-if="error" class="board-note" role="alert">暂时无法读取看板。<button class="text-action" @click="refresh++">重新加载</button></div>
-      <template v-else-if="board">
-        <section v-if="page==='overview'" class="board-panel">
-          <div class="panel-head"><h2>业务阶段</h2><div class="axis"><button :aria-pressed="axis==='business'" @click="axis='business'">按业务</button><button :aria-pressed="axis==='stage'" @click="axis='stage'">按阶段</button></div></div>
-          <div class="scroll-table"><table class="matrix"><thead><tr><th>{{ axis==='business' ? '业务线' : '阶段' }}</th><th v-for="c in columns" :key="c">{{ c }}</th></tr></thead><tbody>
-            <tr v-for="r in rows" :key="r.label"><th scope="row">{{ r.label }}</th><td v-for="c in r.cells" :key="c.line.id+c.stage">
-              <button class="cell-status" :data-status="state(c.line,c.stage)" :aria-label="c.line.label+'，'+stages[c.stage]+'，'+labels[state(c.line,c.stage)]+'。查看详情'" @click="selected=c"><i></i>{{ labels[state(c.line,c.stage)] }}</button>
-            </td></tr></tbody></table></div>
-          <div v-if="selected" class="detail-inline" aria-live="polite"><strong>{{ selected.line.label }} · {{ stages[selected.stage] }} · {{ labels[state(selected.line,selected.stage)] }}</strong>
-            <button @click="selected=null" aria-label="关闭详情">×</button><p>{{ detail(selected.line,selected.stage) }} <span v-if="selected.stage<3">{{ tasks[selected.line.keys[selected.stage]] }} · {{ time(board.statuses[selected.line.keys[selected.stage]]?.time) }}</span></p></div>
-        </section>
-        <div :class="{'board-columns':page==='overview'}">
-          <section v-if="page!=='published'" class="board-panel"><div class="panel-head"><h2>{{ page==='overview' ? '最近工作流' : '任务状态' }}</h2><span>各任务最近一次</span></div>
-            <table class="simple-table"><thead><tr><th>任务</th><th>开始时间</th><th>状态</th></tr></thead><tbody>
-              <tr v-for="r in runs" :key="r.key"><td>{{ tasks[r.key] }}</td><td class="mono">{{ time(r.time) }}</td><td><span class="cell-status" :data-status="r.status"><i></i>{{ labels[r.status || 'unavailable'] }}</span></td></tr>
-            </tbody></table>
-          </section>
-          <section v-if="page==='overview'" class="board-panel"><div class="panel-head"><h2>需关注</h2><span>{{ issues.length }} 项</span></div>
-            <div v-if="!issues.length" class="empty">已读取的工作流中未发现异常。</div><div v-for="r in issues" :key="r.key" class="issue-row"><b>{{ tasks[r.key] }}</b><span class="cell-status" :data-status="r.status">{{ labels[r.status!] }}</span></div>
-          </section>
+    <div v-if="authError" role="status" class="board-note">{{ authError }}</div>
+    <header class="page-intro"><h1>{{ pageTitle }}</h1></header>
+    <div class="board-controls">
+      <div v-if="page==='overview'" class="view-tabs" aria-label="视图">
+        <button type="button" :aria-pressed="view==='cards'" @click="view='cards'">看板</button>
+        <button type="button" :aria-pressed="view==='table'" @click="view='table'">表格</button>
+      </div>
+      <div class="business-tabs" aria-label="业务筛选">
+        <button v-for="b in [{id:'all',label:'全部业务'},...businesses]" :key="b.id"
+          :aria-pressed="business===b.id" @click="business=b.id">{{ b.label }}</button>
+      </div>
+    </div>
+    <p v-if="loading" role="status" class="board-note">正在读取数据…</p>
+    <p v-else-if="error" role="alert" class="board-note">暂时无法读取看板。<button class="text-action" @click="refresh++">重新加载</button></p>
+    <template v-else-if="board">
+      <template v-if="page==='overview'">
+        <div v-if="issues.length" class="issue-strip">
+          <strong>需关注 {{ issues.length }} 项</strong>
+          <button v-for="r in issues" :key="r.key" @click="openRun(r)">{{ tasks[r.key] }} · {{ labels[r.status!] }} <span>›</span></button>
         </div>
-        <section v-if="(page==='overview' || page==='published')" class="board-panel"><div class="panel-head"><h2>已发布内容</h2><button v-if="page==='overview'" class="text-action" @click="page='published'">查看全部 →</button></div>
-          <template v-if="business==='daily' || business==='all'"><div class="sub-head">AI 日报 <span>所选业务日</span></div>
-            <div v-for="a in editions" :key="a.date" class="content-row"><span class="row-source">{{ a.count }} 篇</span><span>{{ a.title || '日报已归档' }}</span><small>{{ a.source }}</small></div>
-            <div v-if="!editions.length" class="empty">{{ board.archives===null ? '暂时无法读取公开归档。' : '所选日期尚无公开日报。' }}</div></template>
-          <template v-if="business!=='daily'"><div class="sub-head">动态页 <span>当前线上可见</span></div>
-            <div v-for="(p,i) in (page==='overview' ? posts.slice(0,4) : posts)" :key="i" class="content-row"><span class="row-source">{{ p.business==='fitness' ? '运动图文' : 'X 动态' }}</span><span :title="p.title">{{ p.title }}</span><small>{{ p.author }}</small></div>
-            <div v-if="!posts.length" class="empty">{{ !latest ? '仅当天支持动态页可见性核验。' : board.feed===null ? '暂时无法读取动态页。' : '当前页面没有这类动态。' }}</div></template>
+        <template v-if="view==='cards'">
+          <div class="lane-picker" aria-label="看板阶段">
+            <button v-for="(lane,i) in lanes" :key="lane" :aria-pressed="mobileLane===i" @click="mobileLane=i">{{ lane }}</button>
+          </div>
+          <div class="kanban">
+            <section v-for="(lane,i) in lanes" :key="lane" class="lane" :class="{ 'mobile-active': mobileLane===i }">
+              <header><i :class="'lane-dot tone-'+i"></i><h2>{{ lane }}</h2><small>{{ lines.length }}</small></header>
+              <button v-for="line in lines" :key="line.id" class="flow-card" @click="openStage(line,i)">
+                <span class="card-line"><span class="category" :data-business="line.id">{{ line.label }}</span><span class="chevron" aria-hidden="true">›</span></span>
+                <strong>{{ tasks[line.keys[i]] }}</strong>
+                <span class="card-line"><span class="cell-status" :data-status="state(line,i)"><i></i>{{ labels[state(line,i)] }}</span><time>{{ time(board.statuses[line.keys[i]]?.time) }}</time></span>
+                <span v-if="i===2" class="card-line visibility"><span>上线核验</span><span>{{ labels[state(line,3)] }}</span></span>
+              </button>
+            </section>
+          </div>
+        </template>
+        <section v-else class="board-panel"><div class="panel-head"><h2>业务阶段</h2><div class="axis"><button :aria-pressed="axis==='business'" @click="axis='business'">按业务</button><button :aria-pressed="axis==='stage'" @click="axis='stage'">按阶段</button></div></div>
+          <div class="scroll-table"><table class="matrix"><thead><tr><th>{{ axis==='business'?'业务线':'阶段' }}</th><th v-for="c in columns" :key="c">{{ c }}</th></tr></thead>
+          <tbody><tr v-for="r in rows" :key="r.label"><th scope="row">{{ r.label }}</th><td v-for="c in r.cells" :key="c.line.id+c.stage"><button class="cell-status" :data-status="state(c.line,c.stage)" :aria-label="c.line.label+'，'+stages[c.stage]+'，查看详情'" @click="openStage(c.line,c.stage)"><i></i>{{ labels[state(c.line,c.stage)] }}</button></td></tr></tbody></table></div>
         </section>
       </template>
-    </section>
+      <div :class="{ 'board-columns': page==='overview' }">
+        <section v-if="page!=='published'" class="board-panel"><div class="panel-head"><h2>{{ page==='overview'?'最近工作流':'任务状态' }}</h2><small>各任务最近一次</small></div>
+          <table class="simple-table"><thead><tr><th>任务</th><th>开始时间</th><th>状态</th></tr></thead>
+          <tbody><tr v-for="r in runs" :key="r.key"><td><button class="row-link" @click="openRun(r)">{{ tasks[r.key] }}</button></td><td class="mono">{{ time(r.time) }}</td><td><span class="cell-status" :data-status="r.status"><i></i>{{ labels[r.status || 'unavailable'] }}</span></td></tr></tbody></table>
+        </section>
+        <section v-if="page==='published'||page==='overview'" class="board-panel">
+          <div v-if="page==='overview'" class="panel-head"><h2>已发布内容</h2><button class="text-action" @click="page='published'">查看全部 →</button></div>
+          <template v-if="business==='all'||business==='daily'"><div class="sub-head">AI 日报 <small>所选业务日</small></div>
+            <button v-for="a in editions" :key="a.date" class="content-row" @click="openEdition(a)"><span class="row-source">{{ a.count }} 篇</span><span>{{ a.title || '日报已归档' }}</span><small>{{ a.source }}</small></button>
+            <div v-if="!editions.length" class="empty">{{ board.archives===null?'暂时无法读取公开归档。':'所选日期尚无公开日报。' }}</div></template>
+          <template v-if="business!=='daily'"><div class="sub-head">动态页 <small>当前线上可见</small></div>
+            <button v-for="(p,i) in (page==='overview'?posts.slice(0,4):posts)" :key="i" class="content-row" @click="openPost(p)"><span class="row-source">{{ p.business==='fitness'?'运动图文':'X 动态' }}</span><span>{{ p.title }}</span><small>{{ p.author }}</small></button>
+            <div v-if="!posts.length" class="empty">{{ !latest?'仅当天支持动态页可见性核验。':board.feed===null?'暂时无法读取动态页。':'当前页面没有这类动态。' }}</div></template>
+        </section>
+      </div>
+    </template>
+    <BoardDrawer v-if="selected" :item="selected" @close="selected=null" />
+  </section>
 </template>
