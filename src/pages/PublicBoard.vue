@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { publicPages, pipelineStages as stages, type PublicPage } from '../navigation/workspace'
+import { publicPageLabels, pipelineStages as stages, type PublicPage } from '../navigation/workspace'
 import { useSupabase } from '../composables/useSupabase'
 
 const page = defineModel<PublicPage>('page', { required: true })
@@ -73,15 +73,17 @@ const rows = computed(() => axis.value === 'business'
   ? lines.value.map(line => ({ label: line.label, cells: stages.map((_, stage) => ({ line, stage })) }))
   : stages.map((label, stage) => ({ label, cells: lines.value.map(line => ({ line, stage })) })))
 const columns = computed(() => axis.value === 'business' ? stages : lines.value.map(l => l.label))
+const workflowIndex: Partial<Record<PublicPage, number>> = { collection: 0, processing: 1, builds: 2 }
 const runs = computed(() => {
-  const keys = [...new Set(lines.value.flatMap(l => l.keys))]
+  const stageIndex = workflowIndex[page.value]
+  const keys = [...new Set(lines.value.flatMap(line => stageIndex === undefined ? line.keys : [line.keys[stageIndex]]))]
   return keys.map(key => ({ key, ...board.value?.statuses[key] })).sort((a,b) => (b.time || '').localeCompare(a.time || ''))
 })
 const posts = computed(() => (board.value?.feed || []).filter(p => business.value === 'all' || p.business === business.value))
 const editions = computed(() => (board.value?.archives || []).filter(a => a.date === date.value))
 const issues = computed(() => runs.value.filter(r => ['failure','timed_out','unavailable','cancelled'].includes(r.status || '')))
 const time = (value?: string | null) => value && !Number.isNaN(Date.parse(value)) ? new Date(value).toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai', hour:'2-digit', minute:'2-digit',hour12:false}) : '—'
-const pageTitle = computed(() => publicPages.find(p => p.id === page.value)?.label)
+const pageTitle = computed(() => publicPageLabels[page.value])
 </script>
 
 <template>
@@ -89,7 +91,7 @@ const pageTitle = computed(() => publicPages.find(p => p.id === page.value)?.lab
       <div v-if="authError" role="status" class="board-note">{{ authError }}</div>
       <div class="board-heading"><h1>{{ pageTitle }}</h1><span class="mode">{{ isLoggedIn ? '站主模式' : authUser && authLoading ? '正在验证' : '只读模式' }}</span></div>
       <div class="filters"><div class="business-tabs" aria-label="业务线"><button v-for="b in [{id:'all',label:'全部业务'},...businesses]" :key="b.id" :aria-pressed="business===b.id" @click="business=b.id">{{ b.label }}</button></div>
-        <label class="day-picker">业务日 <select v-model="date"><option v-for="d in days" :key="d" :value="d">{{ d }}</option></select></label></div>
+        <label class="day-picker">业务日 <select v-model="date" aria-label="业务日（北京时间）" title="北京时间 UTC+8"><option v-for="d in days" :key="d" :value="d">{{ d }}</option></select></label></div>
       <div v-if="loading" class="board-note" role="status">正在读取运行记录和已发布内容…</div>
       <div v-else-if="error" class="board-note" role="alert">暂时无法读取看板。<button class="text-action" @click="refresh++">重新加载</button></div>
       <template v-else-if="board">
@@ -103,7 +105,7 @@ const pageTitle = computed(() => publicPages.find(p => p.id === page.value)?.lab
             <button @click="selected=null" aria-label="关闭详情">×</button><p>{{ detail(selected.line,selected.stage) }} <span v-if="selected.stage<3">{{ tasks[selected.line.keys[selected.stage]] }} · {{ time(board.statuses[selected.line.keys[selected.stage]]?.time) }}</span></p></div>
         </section>
         <div :class="{'board-columns':page==='overview'}">
-          <section v-if="page!=='published'" class="board-panel"><div class="panel-head"><h2>{{ page==='overview' ? '最近工作流' : '工作流记录' }}</h2><span>各任务最近一次</span></div>
+          <section v-if="page!=='published'" class="board-panel"><div class="panel-head"><h2>{{ page==='overview' ? '最近工作流' : '任务状态' }}</h2><span>各任务最近一次</span></div>
             <table class="simple-table"><thead><tr><th>任务</th><th>开始时间</th><th>状态</th></tr></thead><tbody>
               <tr v-for="r in runs" :key="r.key"><td>{{ tasks[r.key] }}</td><td class="mono">{{ time(r.time) }}</td><td><span class="cell-status" :data-status="r.status"><i></i>{{ labels[r.status || 'unavailable'] }}</span></td></tr>
             </tbody></table>
@@ -112,7 +114,7 @@ const pageTitle = computed(() => publicPages.find(p => p.id === page.value)?.lab
             <div v-if="!issues.length" class="empty">已读取的工作流中未发现异常。</div><div v-for="r in issues" :key="r.key" class="issue-row"><b>{{ tasks[r.key] }}</b><span class="cell-status" :data-status="r.status">{{ labels[r.status!] }}</span></div>
           </section>
         </div>
-        <section v-if="page!=='workflows'" class="board-panel"><div class="panel-head"><h2>已发布内容</h2><button v-if="page==='overview'" class="text-action" @click="page='published'">查看全部 →</button></div>
+        <section v-if="(page==='overview' || page==='published')" class="board-panel"><div class="panel-head"><h2>已发布内容</h2><button v-if="page==='overview'" class="text-action" @click="page='published'">查看全部 →</button></div>
           <template v-if="business==='daily' || business==='all'"><div class="sub-head">AI 日报 <span>所选业务日</span></div>
             <div v-for="a in editions" :key="a.date" class="content-row"><span class="row-source">{{ a.count }} 篇</span><span>{{ a.title || '日报已归档' }}</span><small>{{ a.source }}</small></div>
             <div v-if="!editions.length" class="empty">{{ board.archives===null ? '暂时无法读取公开归档。' : '所选日期尚无公开日报。' }}</div></template>
