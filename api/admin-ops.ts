@@ -2,6 +2,7 @@ type EnvGetter = (name: string) => string | undefined
 
 type OpsTaskId =
   | 'octopus.daily_sources'
+  | 'octopus.fitness_photos'
   | 'octopus.feed_collect'
   | 'octopus.global_scrape'
   | 'octopus.feed_media_backfill'
@@ -55,6 +56,10 @@ const OPS_TASKS: Record<OpsTaskId, OpsTaskSpec> = {
     validateInputs: (raw) => ({
       write: asBoolStr(raw.write, true),
     }),
+  },
+  'octopus.fitness_photos': {
+    repo: 'dooocs/octopus', workflow: 'fitness_photos.yml', ref: 'main',
+    validateInputs: () => ({}),
   },
   'octopus.feed_collect': {
     repo: 'dooocs/octopus',
@@ -226,7 +231,7 @@ async function authorizeAdmin(
     ''
   const allowedIds = allowedAdminIds(env)
 
-  if (!supabaseUrl || !authApiKey || allowedIds.size === 0) {
+  if (!supabaseUrl || !authApiKey || allowedIds.size !== 1) {
     return { error: 'service_unavailable', status: 503 }
   }
 
@@ -259,11 +264,8 @@ async function authorizeAdmin(
     return { error: 'admin_required', status: 403 }
   }
 
-  const requiredEmail = (env('ADMIN_OPS_ALLOWED_EMAIL') ?? 'szqsunny@outlook.com').trim().toLowerCase()
-  if (requiredEmail && requiredEmail !== '*') {
-    if (!user?.email_confirmed_at || email !== requiredEmail) {
-      return { error: 'admin_email_mismatch', status: 403 }
-    }
+  if (!user.email_confirmed_at || email !== 'szqsunny@outlook.com') {
+    return { error: 'admin_email_mismatch', status: 403 }
   }
 
   return { id: userId, email: email || null }
@@ -308,9 +310,6 @@ async function handleAdminOps(
   const admin = await authorizeAdmin(request, env, fetcher)
   if ('error' in admin) return reply({ error: admin.error }, admin.status)
 
-  const ghToken = env('GH_OPS_PAT') || ''
-  if (!ghToken) return reply({ error: 'gh_token_not_configured' }, 503)
-
   let body: Record<string, unknown>
   try {
     const parsed = await request.json()
@@ -323,6 +322,10 @@ async function handleAdminOps(
   }
 
   const action = body.action
+  if (action === 'access') return reply({ owner: true })
+
+  const ghToken = env('GH_OPS_PAT') || ''
+  if (!ghToken) return reply({ error: 'gh_token_not_configured' }, 503)
 
   if (action === 'runs') {
     const perRepo = Math.min(20, Math.max(1, Number(body.per_repo) || 8))

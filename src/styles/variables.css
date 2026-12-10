@@ -1,23 +1,12 @@
+@font-face {font-family:'DM Sans';src:url('../assets/fonts/dm-sans.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face {font-family:'DM Mono';src:url('../assets/fonts/dm-mono.woff2') format('woff2');font-weight:400;font-display:swap}
 :root {
-  --bg: #0c0d0f;
-  --surface: #141519;
-  --surface2: #1c1e25;
-  --surface3: #23262f;
-  --border: #2a2d38;
-  --border-bright: #3d4154;
-  --text: #e8eaf0;
-  --text-muted: #6b7080;
-  --text-dim: #3f4355;
-  --accent: #7c6af7;
-  --accent-bright: #9d8fff;
-  --accent-glow: rgba(124, 106, 247, 0.15);
-  --green: #3ecf8e;
-  --green-glow: rgba(62, 207, 142, 0.12);
-  --orange: #f5a623;
-  --orange-glow: rgba(245, 166, 35, 0.12);
-  --red: #e85858;
-  --red-glow: rgba(232, 88, 88, 0.12);
-  --blue: #4ea8e8;
-  --mono: 'DM Mono', monospace;
-  --sans: 'Syne', sans-serif;
+  --desk:#E0DBD0; --inset:#E8E0CF; --bg:#F0EBE0; --surface:#F8F5EE; --surface2:#FFFDF8;
+  --surface3:#E8E0CF; --border:#CDC5B6; --border-bright:#8C8071;
+  --text:#1A1612; --text-muted:#4A433C; --text-dim:#61574F;
+  --accent:#C0392B; --accent-bright:#A33124; --accent-glow:#F3DFD6; --gold:#B8963E;
+  --green:#386144; --green-glow:#E1EBDF; --orange:#835B18; --orange-glow:#F0E6CC;
+  --red:#A33124; --red-glow:#F6E3DB; --blue:#315D76;
+  --mono:'DM Mono',ui-monospace,monospace; --sans:'DM Sans','PingFang SC','Microsoft YaHei',sans-serif;
+  --serif:'Songti SC','STSong','Noto Serif CJK SC','SimSun',serif;
 }

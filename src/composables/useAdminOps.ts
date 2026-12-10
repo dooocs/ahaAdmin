@@ -49,6 +49,12 @@ export const OPS_TASK_CARDS: OpsTaskCard[] = [
     ],
   },
   {
+    id: 'octopus.fitness_photos', group: 'octopus', label: '运动图文采集',
+    workflow: 'fitness_photos.yml', repo: 'dooocs/octopus',
+    description: '采集已订阅作者的原帖和图集，有内容变化时触发动态页构建。',
+    fields: [],
+  },
+  {
     id: 'octopus.feed_collect',
     group: 'octopus',
     label: '动态采集与翻译 (Feed Collect)',

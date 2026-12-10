@@ -446,3 +446,20 @@ test('syntaxHighlightJson escapes HTML tags to prevent stored XSS', async () => 
   assert.ok(highlighted.includes('&lt;script&gt;'))
 })
 
+
+test('owner access is verified without a GitHub operations token', async () => {
+  await withMockRuntime({ env: { GH_OPS_PAT: undefined } }, async calls => {
+    const result = await adminOpsEndpoint.fetch(makeRequest({ action: 'access' }))
+    assert.deepEqual(await result.json(), { owner: true })
+    assert.equal(calls.length, 1)
+  })
+})
+
+test('access requires the single confirmed owner even with old wildcard settings', async () => {
+  await withMockRuntime({ env: { ADMIN_OPS_ALLOWED_EMAIL: '*' }, authResponse: () =>
+    Response.json({ id: ADMIN_UID, email: 'someone@example.com', email_confirmed_at: '2026-01-01' })
+  }, async () => {
+    assert.equal((await adminOpsEndpoint.fetch(makeRequest({ action: 'access' }))).status, 403)
+    assert.equal((await adminOpsEndpoint.fetch(makeRequest({ action: 'access' }, { auth:null }))).status, 401)
+  })
+})
