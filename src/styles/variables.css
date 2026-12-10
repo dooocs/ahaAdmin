@@ -2,7 +2,7 @@
 @font-face {font-family:'DM Mono';src:url('../assets/fonts/dm-mono.woff2') format('woff2');font-weight:400;font-display:swap}
 :root {
   --desk:#E0DBD0; --inset:#E8E0CF; --bg:#F0EBE0; --surface:#F8F5EE; --surface2:#FFFDF8;
-  --surface3:#E8E0CF; --border:#CDC5B6; --border-bright:#8C8071;
+  --surface3:#E8E0CF; --row-tint:#FBF9F3; --border:#E3DCCE; --border-bright:#BBAD98;
   --text:#1A1612; --text-muted:#4A433C; --text-dim:#61574F;
   --accent:#C0392B; --accent-bright:#A33124; --accent-glow:#F3DFD6; --gold:#B8963E;
   --green:#386144; --green-glow:#E1EBDF; --orange:#835B18; --orange-glow:#F0E6CC;

@@ -1,6 +1,10 @@
 @import "tailwindcss";
 @import "./variables.css";
 
+@layer base {
+  :where(.owner-workspace *) { border-color: var(--border); }
+}
+
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
 body {
