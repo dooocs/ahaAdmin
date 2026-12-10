@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import BrandMark from '../components/BrandMark.vue'
+import { publicPages, type PublicPage } from '../navigation/workspace'
 import { useSupabase } from '../composables/useSupabase'
 
-defineEmits<{ manage: [tab: string] }>()
-const { isLoggedIn, authUser, authBusy, authLoading, authError, loginWithGithub, logout } = useSupabase()
+const page = defineModel<PublicPage>('page', { required: true })
+const { isLoggedIn, authUser, authLoading, authError } = useSupabase()
 const businesses = [
   { id: 'daily', label: 'AI 日报', keys: ['daily-collect','daily-process','daily-build'] },
   { id: 'feed', label: 'X 动态', keys: ['feed-process','feed-process','feed-build'] },
@@ -30,16 +30,11 @@ const days = Array.from({ length: 7 }, (_, index) => dayAt(Date.now() - index * 
 const date = ref(days[0])
 const business = ref('all')
 const axis = ref('business')
-const page = ref('overview')
 const board = ref<Board | null>(null)
 const loading = ref(true)
 const error = ref(false)
 const refresh = ref(0)
 const selected = ref<{ line: Business; stage: number } | null>(null)
-const pages = [{ id: 'overview', label: '运行总览' }, { id: 'runs', label: '工作流记录' }, { id: 'published', label: '已发布内容' }]
-const management = [
-  ['ops-center','运维与触发'],['octp-configs','采集源配置'],['processed','日报加工'],['prompts','日报配置'],['feed-posts','动态内容'],
-]
 const lines = computed(() => businesses.filter(b => business.value === 'all' || b.id === business.value))
 const latest = computed(() => date.value === days[0])
 watch([date,refresh], async (_, __, cleanup) => {
@@ -87,25 +82,11 @@ const posts = computed(() => (board.value?.feed || []).filter(p => business.valu
 const editions = computed(() => (board.value?.archives || []).filter(a => a.date === date.value))
 const issues = computed(() => runs.value.filter(r => ['failure','timed_out','unavailable','cancelled'].includes(r.status || '')))
 const time = (value?: string | null) => value && !Number.isNaN(Date.parse(value)) ? new Date(value).toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai', hour:'2-digit', minute:'2-digit',hour12:false}) : '—'
-const pageTitle = computed(() => pages.find(p => p.id === page.value)?.label)
+const pageTitle = computed(() => publicPages.find(p => p.id === page.value)?.label)
 </script>
 
 <template>
-<div class="editorial">
-  <aside class="board-side">
-    <div class="mast-logo"><BrandMark /></div>
-    <nav aria-label="后台导航"><small>工作台</small>
-      <button v-for="p in pages" :key="p.id" :aria-current="page === p.id ? 'page' : undefined" @click="page=p.id">{{ p.label }}</button>
-      <template v-if="isLoggedIn"><small>站主管理</small><button v-for="[key,label] in management" :key="key" @click="$emit('manage',key)">{{ label }}</button></template>
-    </nav>
-    <div class="board-side-foot"><b>{{ isLoggedIn ? '站主' : '游客只读' }}</b>
-      <button v-if="authUser" @click="logout">退出登录</button>
-      <button v-else :disabled="authBusy" @click="loginWithGithub">{{ authBusy ? '正在登录…' : '站主登录' }}</button>
-    </div>
-  </aside>
-  <main class="board-main">
-    <header class="board-mast"><span>管理后台 <i>/</i> {{ pageTitle }}</span><span class="date-stamp">北京时间 · UTC+8</span></header>
-    <section class="board-content">
+  <section class="board-content">
       <div v-if="authError" role="status" class="board-note">{{ authError }}</div>
       <div class="board-heading"><h1>{{ pageTitle }}</h1><span class="mode">{{ isLoggedIn ? '站主模式' : authUser && authLoading ? '正在验证' : '只读模式' }}</span></div>
       <div class="filters"><div class="business-tabs" aria-label="业务线"><button v-for="b in [{id:'all',label:'全部业务'},...businesses]" :key="b.id" :aria-pressed="business===b.id" @click="business=b.id">{{ b.label }}</button></div>
@@ -132,7 +113,7 @@ const pageTitle = computed(() => pages.find(p => p.id === page.value)?.label)
             <div v-if="!issues.length" class="empty">已读取的工作流中未发现异常。</div><div v-for="r in issues" :key="r.key" class="issue-row"><b>{{ tasks[r.key] }}</b><span class="cell-status" :data-status="r.status">{{ labels[r.status!] }}</span></div>
           </section>
         </div>
-        <section v-if="page!=='runs'" class="board-panel"><div class="panel-head"><h2>已发布内容</h2><button v-if="page==='overview'" class="text-action" @click="page='published'">查看全部 →</button></div>
+        <section v-if="page!=='workflows'" class="board-panel"><div class="panel-head"><h2>已发布内容</h2><button v-if="page==='overview'" class="text-action" @click="page='published'">查看全部 →</button></div>
           <template v-if="business==='daily' || business==='all'"><div class="sub-head">AI 日报 <span>所选业务日</span></div>
             <div v-for="a in editions" :key="a.date" class="content-row"><span class="row-source">{{ a.count }} 篇</span><span>{{ a.title || '日报已归档' }}</span><small>{{ a.source }}</small></div>
             <div v-if="!editions.length" class="empty">{{ board.archives===null ? '暂时无法读取公开归档。' : '所选日期尚无公开日报。' }}</div></template>
@@ -142,6 +123,4 @@ const pageTitle = computed(() => pages.find(p => p.id === page.value)?.label)
         </section>
       </template>
     </section>
-  </main>
-</div>
 </template>
