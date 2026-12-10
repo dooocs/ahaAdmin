@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
-import AppHeader from './components/AppHeader.vue'
 import AppSidebar from './components/AppSidebar.vue'
 import AppToast from './components/AppToast.vue'
 import { useSettings } from './composables/useSettings'
@@ -103,12 +102,11 @@ function applySettings() {
 
 <template>
   <div class="editorial">
-    <AppHeader :section="section.label" :dates="dates" :editable="!!publicPage" :date="date" @update:date="selectDate" />
     <AppSidebar :section="section" :active="active" :counts="counts" :is-test="settings.isTest"
       @navigate="navigate" @environment="updateEnvironment" @settings="showSettings = true" />
     <main class="board-main" :class="{ 'management-view': ownerTab }">
       <KeepAlive>
-        <PublicBoard v-if="publicPage" :page="publicPage" :date="date" :today="today" @collection-log="viewCollectionLog" @update:page="navigate" />
+        <PublicBoard v-if="publicPage" :page="publicPage" :date="date" :dates="dates" :today="today" @update:date="selectDate" @collection-log="viewCollectionLog" @update:page="navigate" />
       </KeepAlive>
       <Suspense v-if="ownerTab">
         <OwnerWorkspace :key="settingsRevision" :tab="ownerTab" :log-date="logDate" @update:tab="navigate" @published="navigate('published')"
