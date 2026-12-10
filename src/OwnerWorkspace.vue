@@ -1,10 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useSettings } from '@/composables/useSettings'
-
-import AppSidebar from '@/components/AppSidebar.vue'
-import AppToast from '@/components/AppToast.vue'
-import SettingsModal from '@/components/SettingsModal.vue'
+import type { OwnerTab } from './navigation/workspace'
 
 import OpsCenterPage from '@/pages/OpsCenterPage.vue'
 import OctopusConfigsPage from '@/pages/OctopusConfigsPage.vue'
@@ -25,59 +21,13 @@ import SystemSettingsPage from '@/pages/SystemSettingsPage.vue'
 import PipelineRunsPage from '@/pages/PipelineRunsPage.vue'
 import AnalyticsPage from '@/pages/AnalyticsPage.vue'
 
-const props = defineProps<{ initialTab: string }>()
-defineEmits<{ overview: [] }>()
-const { loadSettings, saveSettings } = useSettings()
-const currentTab = ref(props.initialTab)
-const showSettings = ref(false)
+const currentTab = defineModel<OwnerTab>('tab', { required: true })
+const emit = defineEmits<{ count: [tab: OwnerTab, count: number] }>()
 const octopusLogFocusDate = ref('')
 const octopusLogFocusRunId = ref('')
 const displayFocusDate = ref('')
 
-const opsCenterPage = ref<InstanceType<typeof OpsCenterPage>>()
-const octopusConfigsPage = ref<InstanceType<typeof OctopusConfigsPage>>()
-const octopusObservationsPage = ref<InstanceType<typeof OctopusObservationsPage>>()
-const octopusLogsPage = ref<InstanceType<typeof OctopusLogsPage>>()
-const octopusPipelinesPage = ref<InstanceType<typeof OctopusPipelinesPage>>()
-const rawPage = ref<InstanceType<typeof RawItemsPage>>()
-const processedPage = ref<InstanceType<typeof ProcessedItemsPage>>()
-const contentPage = ref<InstanceType<typeof ItemsContentPage>>()
-const displayPage = ref<InstanceType<typeof DisplayItemsPage>>()
-const archivesPage = ref<InstanceType<typeof DailyArchivesPage>>()
-const feedPostsPage = ref<InstanceType<typeof FeedPostsPage>>()
-const qaPage = ref<InstanceType<typeof QaPage>>()
-const scrapersPage = ref<InstanceType<typeof ScrapersPage>>()
-const promptsPage = ref<InstanceType<typeof PromptsPage>>()
-const rankingPage = ref<InstanceType<typeof RankingPage>>()
-const systemSettingsPage = ref<InstanceType<typeof SystemSettingsPage>>()
-const pipelineRunsPage = ref<InstanceType<typeof PipelineRunsPage>>()
-const analyticsPage = ref<InstanceType<typeof AnalyticsPage>>()
-
-function reloadCurrentTab() {
-  const loaders: Record<string, () => void> = {
-    'ops-center': () => opsCenterPage.value?.loadItems(),
-    'octp-configs': () => octopusConfigsPage.value?.loadItems(),
-    'octp-observations': () => octopusObservationsPage.value?.loadItems(),
-    'octp-logs': () => octopusLogsPage.value?.loadItems(),
-    'octp-pipelines': () => octopusPipelinesPage.value?.loadItems(),
-    raw: () => rawPage.value?.loadItems(),
-    processed: () => processedPage.value?.loadItems(),
-    content: () => contentPage.value?.loadItems(),
-    display: () => displayPage.value?.loadItems(),
-    archives: () => archivesPage.value?.loadItems(),
-    'feed-posts': () => feedPostsPage.value?.loadItems(),
-    qa: () => qaPage.value?.loadItems(),
-    scrapers: () => scrapersPage.value?.loadItems(),
-    prompts: () => promptsPage.value?.loadItems(),
-    ranking: () => rankingPage.value?.loadItems(),
-    cfgsettings: () => systemSettingsPage.value?.loadItems(),
-    runs: () => pipelineRunsPage.value?.loadItems(),
-    analytics: () => analyticsPage.value?.loadItems(),
-  }
-  loaders[currentTab.value]?.()
-}
-
-function navigateToTab(tab: string) {
+function navigateToTab(tab: OwnerTab) {
   currentTab.value = tab
 }
 
@@ -92,61 +42,30 @@ function openDisplayForDate(date: string) {
   currentTab.value = 'display'
 }
 
-function handleEnvChange() {
-  reloadCurrentTab()
-}
-
-function handleSaveSettings() {
-  saveSettings()
-  showSettings.value = false
-  reloadCurrentTab()
-}
-
-const octopusConfigCount = ref(0)
-const subscribedSourceCount = ref(0)
-
-// Restore the selected environment before any child starts reading its tables.
-loadSettings()
 </script>
 
 <template>
-  <div class="owner-workspace flex h-screen w-full overflow-hidden">
-    <AppSidebar
-      v-model:current-tab="currentTab"
-      :octopus-config-count="octopusConfigCount"
-      :raw-count="0"
-      :processed-count="0"
-      :display-count="0"
-      :scraper-count="subscribedSourceCount"
-      :prompt-count="0"
-      @overview="$emit('overview')"
-      @env-change="handleEnvChange"
-      @open-settings="showSettings = true"
-    />
-
+  <div class="owner-workspace">
     <div class="main">
-      <OpsCenterPage v-if="currentTab === 'ops-center'" ref="opsCenterPage" @navigate="navigateToTab" />
-      <OctopusConfigsPage v-if="currentTab === 'octp-configs'" ref="octopusConfigsPage" @count="octopusConfigCount = $event" />
-      <OctopusObservationsPage v-if="currentTab === 'octp-observations'" ref="octopusObservationsPage" />
-      <OctopusLogsPage v-if="currentTab === 'octp-logs'" ref="octopusLogsPage" :focus-date="octopusLogFocusDate" :focus-run-id="octopusLogFocusRunId" />
-      <OctopusPipelinesPage v-if="currentTab === 'octp-pipelines'" ref="octopusPipelinesPage" @navigate="navigateToTab" />
-      <RawItemsPage v-if="currentTab === 'raw'" ref="rawPage" />
-      <ProcessedItemsPage v-if="currentTab === 'processed'" ref="processedPage" />
-      <ItemsContentPage v-if="currentTab === 'content'" ref="contentPage" />
-      <DisplayItemsPage v-if="currentTab === 'display'" ref="displayPage" :focus-date="displayFocusDate" />
-      <DailyArchivesPage v-if="currentTab === 'archives'" ref="archivesPage" @open-display-date="openDisplayForDate" />
-      <FeedPostsPage v-if="currentTab === 'feed-posts'" ref="feedPostsPage" />
-      <QaPage v-if="currentTab === 'qa'" ref="qaPage" />
-      <ScrapersPage v-if="currentTab === 'scrapers'" ref="scrapersPage" @count="subscribedSourceCount = $event" @navigate="navigateToTab" />
-      <PromptsPage v-if="currentTab === 'prompts'" ref="promptsPage" />
-      <RankingPage v-if="currentTab === 'ranking'" ref="rankingPage" />
-      <SystemSettingsPage v-if="currentTab === 'cfgsettings'" ref="systemSettingsPage" @navigate="navigateToTab" />
-      <PipelineRunsPage v-if="currentTab === 'runs'" ref="pipelineRunsPage" @open-octopus-logs="openOctopusRunLogs" />
-      <AnalyticsPage v-if="currentTab === 'analytics'" ref="analyticsPage" />
+      <OpsCenterPage v-if="currentTab === 'ops-center'" @navigate="navigateToTab" />
+      <OctopusConfigsPage v-if="currentTab === 'octp-configs'" @count="emit('count', 'octp-configs', $event)" />
+      <OctopusObservationsPage v-if="currentTab === 'octp-observations'" />
+      <OctopusLogsPage v-if="currentTab === 'octp-logs'" :focus-date="octopusLogFocusDate" :focus-run-id="octopusLogFocusRunId" />
+      <OctopusPipelinesPage v-if="currentTab === 'octp-pipelines'" @navigate="navigateToTab" />
+      <RawItemsPage v-if="currentTab === 'raw'" />
+      <ProcessedItemsPage v-if="currentTab === 'processed'" />
+      <ItemsContentPage v-if="currentTab === 'content'" />
+      <DisplayItemsPage v-if="currentTab === 'display'" :focus-date="displayFocusDate" />
+      <DailyArchivesPage v-if="currentTab === 'archives'" @open-display-date="openDisplayForDate" />
+      <FeedPostsPage v-if="currentTab === 'feed-posts'" />
+      <QaPage v-if="currentTab === 'qa'" />
+      <ScrapersPage v-if="currentTab === 'scrapers'" @count="emit('count', 'scrapers', $event)" @navigate="navigateToTab" />
+      <PromptsPage v-if="currentTab === 'prompts'" />
+      <RankingPage v-if="currentTab === 'ranking'" />
+      <SystemSettingsPage v-if="currentTab === 'cfgsettings'" @navigate="navigateToTab" />
+      <PipelineRunsPage v-if="currentTab === 'runs'" @open-octopus-logs="openOctopusRunLogs" />
+      <AnalyticsPage v-if="currentTab === 'analytics'" />
     </div>
 
-    <SettingsModal :show="showSettings" @close="showSettings = false" @save="handleSaveSettings" />
   </div>
-
-  <AppToast />
 </template>
