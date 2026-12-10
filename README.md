@@ -2,6 +2,7 @@
 
 AmazingIndex 统一后台控制台（Vue 3 + Vite + Tailwind CSS 4 + Vercel Serverless Function），收敛以下能力：
 
+- **游客总览**：按业务或阶段查看近七天工作流和公开归档，当天可查看已上线动态。只有站主可以进入管理工作区。
 - **运维中心**：今日数据健康快照、三仓（`dooocs/octopus`、`dooocs/ahaIndexSync`、`dooocs/ahaIndex2`）GitHub Actions 实时状态查询、白名单一键触发与取消。
 - **采集管理 (Octopus)**：采集源配置、原始采集观测、采集运行与日志、加工流程监控。
 - **日报管理 (Daily)**：日报订阅、内容流水线（含 `item_enrichments` 增厚与 `daily_archives` 归档核验）、AI 质检、Prompt 与排序规则配置。
@@ -22,7 +23,7 @@ npm run dev
 
 ## Vercel 运维代理 `/api/admin-ops` 配置
 
-`/api/admin-ops`（[api/admin-ops.ts](api/admin-ops.ts)）随 `ahaAdmin` 在 Vercel 自动部署，无需占用阿里云 Supabase Edge Function 槽位。每次请求都会通过 GoTrue `/auth/v1/user` 实时校验管理员 UUID 与已验证邮箱（默认 `szqsunny@outlook.com`）。
+`/api/admin-ops`（[api/admin-ops.ts](api/admin-ops.ts)）随 `ahaAdmin` 在 Vercel 自动部署，无需占用阿里云 Supabase Edge Function 槽位。每次请求都会通过 GoTrue `/auth/v1/user` 实时校验管理员 UUID 与已验证邮箱（`szqsunny@outlook.com`）。
 
 ### 1. 在 GitHub 创建最小权限 Fine-grained PAT
 
@@ -43,12 +44,11 @@ GitHub → Settings → Developer settings → Personal access tokens → Fine-g
 | 变量名 | 必填 | 说明 |
 |---|---|---|
 | `GH_OPS_PAT` | 必填 | 上一步创建的最小权限 GitHub Fine-grained PAT |
-| `ADMIN_OPS_ALLOWED_EMAIL` | 可选 | 默认 `szqsunny@outlook.com`（额外核验 GoTrue 已验证邮箱）；若你的 GitHub OAuth 账号在 GoTrue 中保存的是 noreply 等其他邮箱导致 403 `admin_email_mismatch`，可设为 `*`（仅按 UUID 白名单鉴权） |
 | `ADMIN_OPS_ALLOWED_ORIGINS` | 可选 | 默认放行 `https://admin.amazingindex.com`、`localhost:3000` 及当前 Vercel 部署域名 |
 
 ## 验证命令
 
 ```bash
-node --experimental-strip-types --test tests/admin-ops.test.ts
+node --experimental-strip-types --test tests/*.test.ts
 npm run build
 ```

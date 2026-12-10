@@ -13,6 +13,7 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.49.8",
     "marked": "^15.0.7",
+    "node-html-parser": "^7.1.0",
     "vue": "^3.5.16"
   },
   "devDependencies": {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BrandMark from './BrandMark.vue'
 import { useSupabase } from '@/composables/useSupabase'
 import { useSettings } from '@/composables/useSettings'
 import { useToast } from '@/composables/useToast'
@@ -16,6 +17,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:currentTab': [tab: string]
   'envChange': [isTest: boolean]
+  'overview': []
   'openSettings': []
 }>()
 
@@ -73,13 +75,8 @@ async function handleLogout() {
 
 <template>
   <aside class="sidebar">
-    <div class="logo">
-      <div class="logo-icon">A</div>
-      <div>
-        <div class="logo-text">AHA Index</div>
-        <div class="logo-sub">Admin Console</div>
-      </div>
-    </div>
+    <div class="logo"><BrandMark /></div>
+    <button class="workspace-return" @click="$emit('overview')">← 运行总览</button>
 
     <div class="flex-1 overflow-y-auto">
       <div v-for="section in tabs" :key="section.section" class="nav-section">
