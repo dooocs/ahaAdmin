@@ -4,9 +4,9 @@ body {font-size:13px;background:var(--desk)}
 .brand-mark img {width:30px;height:30px;object-fit:contain}
 .brand-mark strong {font:700 18px/1.2 var(--sans);letter-spacing:-.03em}
 .brand-mark em {font-style:normal}
-.editorial {display:grid;grid-template-columns:190px minmax(0,1fr);grid-template-rows:38px minmax(0,1fr);gap:9px 14px;padding:12px;height:100dvh;background:var(--desk);color:var(--text);line-height:1.45}
+.editorial {display:grid;grid-template-columns:190px minmax(0,1fr);grid-template-rows:minmax(0,1fr);column-gap:14px;padding:12px;height:100dvh;background:var(--desk);color:var(--text);line-height:1.45}
 .editorial :focus-visible,.board-drawer :focus-visible {outline:2px solid var(--blue);outline-offset:-2px}
-.board-side button,.app-header select,.board-content button,.board-drawer button {cursor:pointer;font:inherit}
+.board-side button,.board-content button,.board-drawer button {cursor:pointer;font:inherit}
 .board-side,.board-main {border-radius:14px;box-shadow:0 1px 3px #20253008}
 .board-side {grid-row:1/-1;grid-column:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--surface2);overflow:hidden}
 .mast-logo {padding:17px 14px 20px}
@@ -27,16 +27,13 @@ body {font-size:13px;background:var(--desk)}
 .account-tools {margin-bottom:6px}
 .board-side-foot button,.account-tools select {border-radius:5px;padding:3px 4px;color:var(--text-muted)}
 .account-row b {font-weight:500}
-.app-header {grid-column:2;grid-row:1;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 8px;min-width:0}
-.location,.calendar-control {display:flex;align-items:center;gap:8px}
-.location span,.location i,.calendar-control {color:var(--text-dim)}
-.location i {font-style:normal;color:var(--border-bright)}
-.location b {font-weight:600}
-.calendar-control {font-size:12px}
-.calendar-control select,.calendar-control time,.mono {font:12px var(--mono),var(--sans);font-variant-numeric:tabular-nums}
-.board-main {grid-column:2;grid-row:2;min-width:0;min-height:0;overflow:auto;background:var(--surface2)}
+.calendar-control {display:inline-flex;align-items:center;gap:6px;color:var(--text-dim)}
+.calendar-control select {cursor:pointer}
+.calendar-control select,.mono {font:12px var(--mono),var(--sans);font-variant-numeric:tabular-nums}
+.board-main {grid-column:2;grid-row:1;min-width:0;min-height:0;overflow:auto;background:var(--surface2)}
 .board-main.management-view {display:flex;overflow:hidden}
 .board-content {padding:18px 20px 28px;margin:auto;max-width:1580px}
+.page-intro {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 10px}
 .page-intro h1 {font:650 24px/1.3 var(--sans);letter-spacing:-.035em}
 .board-controls {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:9px 0 13px;min-height:32px}
 .view-tabs,.business-tabs,.axis,.lane-picker {display:flex;gap:3px;align-items:center}
@@ -111,13 +108,13 @@ body {font-size:13px;background:var(--desk)}
  .board-content {padding:15px 12px}.board-columns {display:block}.kanban {gap:6px}.lane {padding:5px}.flow-card {padding:6px}
 }
 @media(max-width:680px){
- .editorial {grid-template-columns:clamp(82px,23vw,116px) minmax(0,1fr);grid-template-rows:33px minmax(0,1fr);gap:4px;padding:4px}
+ .editorial {grid-template-columns:clamp(82px,23vw,116px) minmax(0,1fr);gap:4px;padding:4px}
  .board-side,.board-main {border-radius:9px}
  .mast-logo {padding:12px 3px 14px;text-align:center}.brand-mark {gap:2px}.brand-mark img {width:17px;height:17px}.brand-mark strong {font-size:11px}
  .board-side nav {padding:0 4px}.board-side nav button {padding:5px;font-size:12px;gap:4px;overflow-wrap:anywhere}
  .menu-caption {padding:14px 8px 4px;font-size:10px}.board-side-foot {padding:8px 4px;font-size:11px}
  .account-row,.account-tools {flex-wrap:wrap}
- .app-header {padding:0 4px;font-size:12px}.calendar-control {gap:3px}
+ .calendar-control {gap:3px}
  .board-content {padding:12px 8px 20px}.page-intro h1 {font-size:20px}
  .board-controls {gap:5px;margin:6px 0 9px}.business-tabs {flex-wrap:wrap;gap:1px}.business-tabs button {padding:4px}
  .board-columns {display:block}.kanban {display:block}.lane {display:none;padding:7px}.lane.mobile-active {display:block}
@@ -127,7 +124,7 @@ body {font-size:13px;background:var(--desk)}
  .matrix {table-layout:auto}.matrix th,.matrix td {white-space:nowrap}
  .board-content .content-row {grid-template-columns:auto minmax(0,1fr);gap:1px 7px}
  .content-row>span:nth-child(2) {grid-column:1/-1;grid-row:1;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.45;font-size:13px}
- .row-source {grid-column:1;grid-row:2}.content-row small {grid-column:2;grid-row:2}
+ .row-source {grid-column:1;grid-row:2}.content-row small {grid-column:2;grid-row:1}
  .owner-workspace .two-pane {flex-direction:column;min-height:0}
  .owner-workspace .two-pane>.list-pane {width:100%!important;min-width:0!important;flex:0 1 45%;min-height:0}
  .owner-workspace .two-pane>.detail-pane {min-width:0;min-height:0}

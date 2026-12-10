@@ -5,10 +5,11 @@ import BoardDrawer, { type BoardDetail } from '../components/BoardDrawer.vue'
 import { useSupabase } from '../composables/useSupabase'
 
 const page = defineModel<PublicPage>('page', { required: true })
+const date = defineModel<string>('date', { required: true })
 const emit = defineEmits<{ collectionLog: [date: string] }>()
 const { authError, isLoggedIn } = useSupabase()
-const props = defineProps<{ date: string; today: string }>()
-const { date, today } = toRefs(props)
+const props = defineProps<{ dates: string[]; today: string }>()
+const { today } = toRefs(props)
 const businesses = [
   { id: 'daily', label: 'AI 日报', keys: ['daily-collect','daily-process','daily-build'] },
   { id: 'feed', label: 'X 动态', keys: ['feed-process','feed-process','feed-build'] },
@@ -153,7 +154,15 @@ function openPost(post: Post) {
 <template>
   <section class="board-content">
     <div v-if="authError" role="status" class="board-note">{{ authError }}</div>
-    <header class="page-intro"><h1>{{ pageTitle }}</h1></header>
+    <header class="page-intro">
+      <h1>{{ pageTitle }}</h1>
+      <label class="calendar-control">
+        <svg width="15" height="15" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>
+        <select v-model="date" aria-label="业务日（北京时间）">
+          <option v-for="day in dates" :key="day" :value="day">{{ day }}</option>
+        </select>
+      </label>
+    </header>
     <div class="board-controls">
       <div v-if="page==='overview'" class="view-tabs" aria-label="视图">
         <button type="button" :aria-pressed="view==='cards'" @click="view='cards'">看板</button>
