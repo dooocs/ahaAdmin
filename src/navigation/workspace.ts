@@ -40,6 +40,7 @@ export const sections = [
     { id: 'site-release', label: '站点发布任务' },
     { id: 'archives', label: '归档核对' },
     { id: 'analytics', label: '内容表现分析' },
+    { id: 'search-performance', label: 'Google 搜索表现' },
   ] },
   { id: 'operations', label: '运维', items: [
     publicItem('workflows'),
