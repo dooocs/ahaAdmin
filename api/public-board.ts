@@ -33,7 +33,7 @@ async function editions(date: string, fetcher: typeof fetch) {
 async function publicFeed(fetcher: typeof fetch) {
   const doc = parse(await (await get(SITE + '/feed', fetcher)).text())
   if (!doc.querySelector('.feed-page')) throw new Error('invalid_feed')
-  return doc.querySelectorAll('.feed-stream .feed-post').slice(0, 60).map(post => ({
+  return doc.querySelectorAll('.feed-stream .feed-post').map(post => ({
     business: (post.querySelector('.feed-native-gallery') || post.querySelector('.feed-author-original')) ? 'fitness' : 'feed',
     author: short(post.querySelector('.feed-name')?.text, 60),
     published: short(post.querySelector('time')?.getAttribute('datetime'), 40),
