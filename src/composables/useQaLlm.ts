@@ -22,8 +22,8 @@ Aha Index: {aha_index}
   "reason": "一句话理由"
 }`
 
-const DEFAULT_MODEL = 'kimi-k2.5'
-const DEFAULT_BASE_URL = 'https://api.moonshot.cn/v1'
+export const DEFAULT_MODEL = 'deepseek-flash'
+export const DEFAULT_BASE_URL = 'https://api.deepseek.com'
 const DEFAULT_TEMPERATURE = 0.3
 const QA_SYSTEM_PROMPT = '你是一个资深内容编辑，请按要求进行质检并只返回 JSON 格式结果。'
 
@@ -109,8 +109,14 @@ function handleInvalidTemperature(model: string, currentTemp: number, errText: s
   return null
 }
 
-function needsDisabledThinking(model: string): boolean {
-  return model.startsWith('kimi-k2.5') || model.startsWith('kimi-k2.6')
+export function deepSeekProvider(model = DEFAULT_MODEL, baseUrl = DEFAULT_BASE_URL) {
+  const name = model.trim() || DEFAULT_MODEL
+  const base = (baseUrl.trim() || DEFAULT_BASE_URL).replace(/\/+$/, '')
+  if (!name.startsWith('deepseek-')) throw new Error('请选择 DeepSeek 模型')
+  if (base !== DEFAULT_BASE_URL && base !== `${DEFAULT_BASE_URL}/v1`) {
+    throw new Error('请使用 DeepSeek 官方 API 地址')
+  }
+  return { model: name, model_base_url: base }
 }
 
 export async function callQaLlm(
@@ -118,10 +124,9 @@ export async function callQaLlm(
   apiKey: string,
   config: QaPromptConfig,
 ): Promise<{ parsed: any; raw: string }> {
-  if (!apiKey) throw new Error('未配置 Kimi API Key')
+  if (!apiKey.trim()) throw new Error('请先在设置中填写 DeepSeek API Key')
 
-  const model = config.model || DEFAULT_MODEL
-  const baseUrl = (config.model_base_url || DEFAULT_BASE_URL).replace(/\/+$/, '')
+  const { model, model_base_url: baseUrl } = deepSeekProvider(config.model, config.model_base_url)
   const endpoint = `${baseUrl}/chat/completions`
   let temperature = resolveTemperature(model, config.temperature)
   let tempFallbacksLeft = 2
@@ -135,16 +140,15 @@ export async function callQaLlm(
         { role: 'user', content: promptText },
       ],
       response_format: { type: 'json_object' },
-    }
-    if (needsDisabledThinking(model)) {
-      payload.thinking = { type: 'disabled' }
+      thinking: { type: 'disabled' },
     }
 
     const res = await fetch(endpoint, {
       method: 'POST',
+      redirect: 'error',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: `Bearer ${apiKey.trim()}`,
       },
       body: JSON.stringify(payload),
     })
@@ -157,7 +161,7 @@ export async function callQaLlm(
         tempFallbacksLeft--
         continue
       }
-      throw new Error(`Kimi API Error: ${res.status}${errText ? ` - ${errText.slice(0, 200)}` : ''}`)
+      throw new Error(`DeepSeek API Error: ${res.status}${errText ? ` - ${errText.slice(0, 200)}` : ''}`)
     }
 
     const data = await res.json()

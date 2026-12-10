@@ -46,6 +46,7 @@ function toggleAllQaSources() {
 }
 
 async function startQA() {
+  if (!settings.deepseekKey.trim()) return showToast('请先在设置中填写 DeepSeek API Key')
   qa.running = true; qa.results = []
   try {
     const today = todayStr()
@@ -67,7 +68,7 @@ async function startQA() {
         aha_index: item.aha_index ?? '',
       })
       try {
-        const { parsed: res, raw: rawResponse } = await callQaLlm(promptText, settings.kimiKey, promptConfig)
+        const { parsed: res, raw: rawResponse } = await callQaLlm(promptText, settings.deepseekKey, promptConfig)
         const pass = res.titleScore >= 3 && res.summaryScore >= 3 && res.push
         const result = { id: item.item_id, title: item.processed_title, source_name: item.source_name, ...res, pass, date: new Date().toLocaleDateString(), prompt_text: promptText, llm_response: rawResponse }
         const { error: upsertErr } = await supabase.value.from(`qa_results${settings.tableSuffix}`).upsert({ item_id: item.item_id, processed_title: item.processed_title, source_name: item.source_name, title_score: res.titleScore, summary_score: res.summaryScore, aha_reasonable: res.ahaReasonable, push: res.push, reason: res.reason, pass, prompt_text: promptText, llm_response: rawResponse, created_at: new Date().toISOString() }, { onConflict: 'item_id' })

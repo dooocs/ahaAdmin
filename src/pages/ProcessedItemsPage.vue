@@ -98,7 +98,7 @@ async function submitSingleQA() {
       aha_index: item.aha_index ?? '',
     })
 
-    const { parsed, raw: rawResponse } = await callQaLlm(promptText, settings.kimiKey, promptConfig)
+    const { parsed, raw: rawResponse } = await callQaLlm(promptText, settings.deepseekKey, promptConfig)
     const pass = parsed.titleScore >= 3 && parsed.summaryScore >= 3 && parsed.push
 
     const { error: qaErr } = await supabase.value.from(`qa_results${settings.tableSuffix}`).upsert({
