@@ -20,6 +20,7 @@ import RankingPage from '@/pages/RankingPage.vue'
 import SystemSettingsPage from '@/pages/SystemSettingsPage.vue'
 import PipelineRunsPage from '@/pages/PipelineRunsPage.vue'
 import AnalyticsPage from '@/pages/AnalyticsPage.vue'
+import SearchPerformancePage from '@/pages/SearchPerformancePage.vue'
 
 const props = defineProps<{ logDate?: string }>()
 const currentTab = defineModel<OwnerTab>('tab', { required: true })
@@ -67,6 +68,7 @@ function openDisplayForDate(date: string) {
       <SystemSettingsPage v-if="currentTab === 'cfgsettings'" @navigate="navigateToTab" />
       <PipelineRunsPage v-if="currentTab === 'runs'" @open-octopus-logs="openOctopusRunLogs" />
       <AnalyticsPage v-if="currentTab === 'analytics'" />
+      <SearchPerformancePage v-if="currentTab === 'search-performance'" />
     </div>
 
   </div>

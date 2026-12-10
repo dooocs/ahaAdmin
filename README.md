@@ -8,6 +8,8 @@ AmazingIndex 统一后台控制台（Vue 3 + Vite + Tailwind CSS 4 + Vercel Serv
 - **日报管理 (Daily)**：日报订阅、内容流水线（含 `item_enrichments` 增厚与 `daily_archives` 归档核验）、AI 质检、Prompt 与排序规则配置。
 - **动态与数据**：`proc_feed_posts` 动态流查看、每日爆点分析。
 
+站主登录后可在「展示 → Google 搜索表现」按页面查看昨日曝光、点击和近 28 天结论。页面使用现有 Supabase 登录，调用只读函数 `gsc_owner_page_report`。搜索数据的迁移、采集和 Google 服务账号由 ahaIndexSync 管理。[采集配置](https://github.com/dooocs/ahaIndexSync/pull/52)
+
 ## 本地开发
 
 ```bash

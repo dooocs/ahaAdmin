@@ -8,7 +8,7 @@ const props = defineProps<{ section: Section; active: PageId; counts: Partial<Re
 const emit = defineEmits<{ navigate: [page: PageId]; environment: [test: boolean]; settings: [] }>()
 const { isLoggedIn, authUser, authBusy, loginWithGithub, logout } = useSupabase()
 const items = computed(() => props.section.items.filter(item => isLoggedIn.value || isPublicPage(item.id)))
-const productionSite = computed(() => props.active === 'published' || props.active === 'site-release')
+const productionSite = computed(() => ['published', 'site-release', 'search-performance'].includes(props.active))
 const icons: Record<Section['id'], string> = {
   dashboard: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   collect: 'M4 13l3-8h10l3 8v6H4z M4 13h5l1 3h4l1-3h5',
