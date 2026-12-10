@@ -142,6 +142,11 @@ export async function listOctopusPipelines(supabase: SupabaseClient): Promise<Pi
     .from('octp_pipelines')
     .select('*, octp_pipeline_sources(scraper_config_id)')
     .order('name', { ascending: true })
+  if (error?.code === '42501') {
+    const base = await supabase.from('octp_pipelines').select('*').order('name', { ascending: true })
+    if (base.error) throw base.error
+    return (base.data || []).map(row => ({ ...row, octp_pipeline_sources: undefined })) as PipelineRow[]
+  }
   if (error) throw error
   return (data || []) as PipelineRow[]
 }
@@ -205,6 +210,12 @@ export async function listOctopusLogsByDate(
     .eq('snapshot_date', snapshotDate)
     .order('created_date', { ascending: false })
     .limit(200)
+  if (error?.code === '42501') {
+    const tasks = await supabase.from('octp_scrape_tasks').select('*').eq('snapshot_date', snapshotDate)
+      .order('created_date', { ascending: false }).limit(200)
+    if (tasks.error) throw tasks.error
+    return (tasks.data || []) as ScraperLogRow[]
+  }
   if (error) throw error
   return ((data || []) as any[]).map((row) => {
     const runSummary = (row.run?.summary && typeof row.run.summary === 'object') ? row.run.summary : {}

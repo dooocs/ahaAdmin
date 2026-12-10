@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReadNotice from "@/components/ReadNotice.vue"
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useSupabase } from '@/composables/useSupabase'
 import { useToast } from '@/composables/useToast'
@@ -52,6 +53,7 @@ const search = ref('')
 const loadingDates = ref(false)
 const loadingLogs = ref(false)
 const error = ref('')
+let activeRequest = 0
 
 const configsById = computed(() => {
   const map = new Map<string, ScraperConfigRow>()
@@ -135,6 +137,7 @@ function formatTime(value?: string | null) {
   const d = new Date(value)
   if (Number.isNaN(d.getTime())) return '-'
   return new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai',
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
@@ -157,19 +160,23 @@ function statusTagClass(status: ScraperLogStatus) {
 }
 
 async function loadLogsForDate(date: string) {
+  const request = ++activeRequest
+  logs.value = []
   if (!date) {
-    logs.value = []
+    loadingLogs.value = false
     return
   }
   loadingLogs.value = true
   error.value = ''
   try {
-    logs.value = await listOctopusLogsByDate(supabase.value, date)
+    const rows = await listOctopusLogsByDate(supabase.value, date)
+    if (request === activeRequest) logs.value = rows
   } catch (e: any) {
+    if (request !== activeRequest) return
+    logs.value = []
     error.value = e?.message || String(e)
-    showToast(error.value)
   } finally {
-    loadingLogs.value = false
+    if (request === activeRequest) loadingLogs.value = false
   }
 }
 
@@ -184,7 +191,7 @@ async function loadItems() {
     configs.value = cfgRows
     dateRows.value = summaries
     const dates = dateSummaries.value
-    if (props.focusDate && dates.some((d) => d.date === props.focusDate)) {
+    if (props.focusDate && !selectedDate.value) {
       selectedDate.value = props.focusDate
     } else if (!selectedDate.value || !dates.some((d) => d.date === selectedDate.value)) {
       selectedDate.value = dates[0]?.date || ''
@@ -236,7 +243,7 @@ onMounted(loadItems)
 
         <div class="item-list">
           <div v-if="loadingDates" class="p-8 text-center text-xs text-text-muted">加载日期中...</div>
-          <div v-else-if="dateSummaries.length === 0" class="p-8 text-center text-xs text-text-dim">暂无采集日志</div>
+          <div v-else-if="!error && dateSummaries.length === 0" class="p-8 text-center text-xs text-text-dim">暂无采集日志</div>
           <div
             v-for="summary in dateSummaries"
             :key="summary.date"
@@ -257,11 +264,11 @@ onMounted(loadItems)
         <div class="detail-topbar">
           <div class="mini-stat">日期 <span class="mini-stat-val font-mono">{{ selectedDate || '-' }}</span></div>
           <div class="divider-v"></div>
-          <div class="mini-stat">总任务 <span class="mini-stat-val">{{ selectedSummary?.total || 0 }}</span></div>
+          <div class="mini-stat">总任务 <span class="mini-stat-val">{{ selectedSummary?.total ?? '—' }}</span></div>
           <div class="divider-v"></div>
-          <div class="mini-stat">成功 <span class="mini-stat-val" style="color:var(--green)">{{ selectedSummary?.success || 0 }}</span></div>
+          <div class="mini-stat">成功 <span class="mini-stat-val" style="color:var(--green)">{{ selectedSummary?.success ?? '—' }}</span></div>
           <div class="divider-v"></div>
-          <div class="mini-stat">失败 <span class="mini-stat-val" style="color:var(--red)">{{ selectedSummary?.failed || 0 }}</span></div>
+          <div class="mini-stat">失败 <span class="mini-stat-val" style="color:var(--red)">{{ selectedSummary?.failed ?? '—' }}</span></div>
           <div class="flex-1"></div>
           <button v-if="runIdFilter" class="btn-secondary" style="padding:4px 10px; font-size:11px;" @click="runIdFilter = ''">
             清除批次筛选 ({{ runIdFilter.slice(0, 8) }}) ×
@@ -271,7 +278,7 @@ onMounted(loadItems)
         <div class="detail-header">
           <div class="detail-title-row">
             <div class="detail-title">Octopus 采集运行日志</div>
-            <span class="card-tag font-mono">{{ filteredLogs.length }} 条</span>
+            <span class="card-tag font-mono">{{ error || loadingDates || loadingLogs ? '明细待核验' : filteredLogs.length + ' 条' }}</span>
           </div>
           <div class="detail-actions">
             <select v-model="statusFilter" class="form-select text-xs" style="width:120px; padding:6px 8px;">
@@ -287,10 +294,8 @@ onMounted(loadItems)
         </div>
 
         <div class="detail-body">
-          <div v-if="error" class="content-block" style="border-color:rgba(232,88,88,0.35);">
-            <div class="text-xs text-red">{{ error }}</div>
-          </div>
-          <div v-else-if="loadingLogs" class="text-center py-10 text-xs text-text-muted">加载日志中...</div>
+          <ReadNotice v-if="error" title="采集日志暂时无法读取" :detail="error" @retry="loadItems" />
+          <div v-else-if="loadingDates || loadingLogs" class="text-center py-10 text-xs text-text-muted">加载日志中...</div>
           <div v-else-if="filteredLogs.length === 0" class="text-center py-10 text-xs text-text-dim">当前筛选条件下无日志记录</div>
 
           <div

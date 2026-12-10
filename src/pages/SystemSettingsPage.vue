@@ -27,6 +27,12 @@ async function loadDisplayMetrics() {
   catch (e: any) { showToast(e.message) } finally { loading.displayMetrics = false }
 }
 
+const parameterNames: Record<string, [string, string]> = {
+  coarse_filter_min_aha: ['粗排 AHA 下限', ''], enrich_enabled: ['内容增厚', ''],
+  enrich_max_workers: ['增厚并发上限', ' 个'], enrich_timeout: ['增厚超时', ' 秒'],
+  process_max_workers: ['加工并发上限', ' 个'],
+}
+
 function createPP() { ppModal.isNew = true; ppModal.form = { key: '', value: null, description: '' }; ppModal.valueStr = ''; ppModal.show = true }
 function editPP(pp: any) { ppModal.isNew = false; ppModal.form = { ...pp }; ppModal.valueStr = JSON.stringify(pp.value); ppModal.show = true }
 async function savePP() {
@@ -116,7 +122,7 @@ onMounted(loadItems)
           <div v-else class="ss-param-grid">
             <div v-for="pp in pipelineParams" :key="pp.key" class="ss-param-card">
               <div class="ss-param-top">
-                <div class="ss-param-key">{{ pp.key }}</div>
+                <div><div class="ss-param-name">{{ parameterNames[pp.key]?.[0] || pp.key }}</div><code v-if="parameterNames[pp.key]" class="ss-param-code">{{ pp.key }}</code></div>
                 <div class="ss-param-actions">
                   <button class="ss-act-btn" @click="editPP(pp)">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
@@ -127,7 +133,7 @@ onMounted(loadItems)
                 </div>
               </div>
               <div :class="['ss-param-value', isNumeric(pp.value) ? 'ss-param-numeric' : '']">
-                {{ formatValue(pp.value) }}
+                {{ typeof pp.value === 'boolean' ? (pp.value ? '已启用' : '已停用') : formatValue(pp.value) }}{{ parameterNames[pp.key]?.[1] }}
               </div>
               <div v-if="pp.description" class="ss-param-desc">{{ pp.description }}</div>
               <div class="ss-param-time">

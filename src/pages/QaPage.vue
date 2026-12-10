@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReadNotice from "@/components/ReadNotice.vue"
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useSupabase } from '@/composables/useSupabase'
 import { useSettings } from '@/composables/useSettings'
@@ -13,6 +14,9 @@ const { settings } = useSettings()
 const { showToast } = useToast()
 
 const qa = reactive({ running: false, current: 0, total: 0, results: [] as any[] })
+const inputCount = ref<number | null>(null)
+const resultError = ref('')
+const resultsLoading = ref(true)
 const selectedResult = ref<any>(null)
 const activeQaSources = ref<string[]>([])
 
@@ -96,6 +100,11 @@ function exportQA() {
 }
 
 async function loadQaResults() {
+  resultsLoading.value = true
+  resultError.value = ''
+  const countRequest = supabase.value.from(`processed_items${settings.tableSuffix}`).select('item_id', { count: 'exact', head: true }).eq('snapshot_date', todayStr())
+  void Promise.resolve(countRequest).then(({ count, error }) => { inputCount.value = error ? null : count }).catch(() => { inputCount.value = null })
+
   try {
     const today = todayStr()
     const startIso = new Date(`${today}T00:00:00+08:00`).toISOString()
@@ -104,7 +113,7 @@ async function loadQaResults() {
     qa.results = (data || []).map((d: any) => ({ id: d.item_id, title: d.processed_title, source_name: d.source_name, titleScore: d.title_score, summaryScore: d.summary_score, ahaReasonable: d.aha_reasonable, push: d.push, reason: d.reason, pass: d.pass, date: new Date(d.created_at).toLocaleDateString(), prompt_text: d.prompt_text, llm_response: d.llm_response }))
     if (qa.results.length > 0 && !selectedResult.value) selectedResult.value = qa.results[0]
     activeQaSources.value = dynamicQaSourceOptions.value.map(s => s.name)
-  } catch (e) { console.error('Failed to load QA results:', e) }
+  } catch (e: any) { resultError.value = e?.message || String(e) } finally { resultsLoading.value = false }
 }
 
 defineExpose({ loadItems: loadQaResults })
@@ -119,10 +128,12 @@ onMounted(loadQaResults)
           <div class="list-pane-title">AI 质检</div>
           <button class="btn-new" @click="startQA" :disabled="qa.running">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-            {{ qa.running ? '运行中...' : '运行' }}
+            {{ qa.running ? '质检中…' : '运行当日质检' }}
           </button>
         </div>
+        <div class="read-caption">{{ todayStr() }} · {{ settings.isTest ? '测试' : '生产' }} · 待检 {{ inputCount ?? '—' }} 条<br>逐条调用模型并保存质检结果。</div>
         <div class="item-list">
+          <ReadNotice v-if="resultError" title="质检记录暂时无法读取" :detail="resultError" @retry="loadQaResults" />
           <div v-for="res in filteredQaResults" :key="res.id" :class="['content-card', selectedResult?.id === res.id ? 'active' : '']" @click="selectedResult = res">
             <div class="card-top">
               <div class="card-title">{{ res.title }}</div>
@@ -134,7 +145,7 @@ onMounted(loadQaResults)
               <div class="meta-pill">{{ res.date }}</div>
             </div>
           </div>
-          <div v-if="filteredQaResults.length === 0 && !qa.running" class="p-10 text-center text-text-dim text-xs">暂无匹配内容</div>
+          <div v-if="!resultError && filteredQaResults.length === 0 && !qa.running" class="p-10 text-center text-text-dim text-xs">{{ resultsLoading ? '正在读取质检记录…' : qa.results.length ? '当前筛选无匹配记录' : '当日尚无质检记录' }}</div>
         </div>
         <SourceFilter :sources="dynamicQaSourceOptions" :active-sources="activeQaSources" :show-pass-fail="true" @toggle="toggleQaSource" @toggle-all="toggleAllQaSources" />
       </div>
@@ -191,7 +202,7 @@ onMounted(loadQaResults)
           </div>
         </div>
       </div>
-      <EmptyState v-else title="选择一条质检记录" subtitle="从左侧列表选择一条记录查看详情">
+      <EmptyState v-else :title="qa.results.length ? '选择一条质检记录' : '当日质检结果'" :subtitle="qa.results.length ? '从左侧选择记录查看详情' : '运行完成后可查看逐条结果'" >
         <template #icon>
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
         </template>

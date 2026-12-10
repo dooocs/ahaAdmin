@@ -20,7 +20,8 @@ const { showToast } = useToast()
 
 // Today's health snapshot from Supabase tables directly
 const health = reactive({
-  loading: false,
+  loading: true,
+  unavailable: { tasks: false, pipeline: false, archive: false, feed: false },
   today: new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10),
   octpSuccess: 0,
   octpFailed: 0,
@@ -67,8 +68,18 @@ function formatTime(value?: string | null) {
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
-    minute: '2-digit',
+    minute: '2-digit', timeZone: 'Asia/Shanghai',
   }).format(d)
+}
+
+function actionLabel(card: OpsTaskCard) {
+  if (card.id === 'site.full_build') {
+    const cleanup = formState[card.id].cleanup
+    return cleanup === 'delete' ? '全量发布并清理旧文件' : cleanup === 'dry-run' ? '全量发布并预览清理清单' : '全量发布，跳过清理'
+  }
+  if (card.id === 'site.build_deploy') return '发布当期日报'
+  if (card.id === 'site.feed_deploy') return '发布动态页'
+  return card.label.split(' (')[0]
 }
 
 function runBadgeClass(run: OpsRunItem) {
@@ -100,6 +111,7 @@ async function loadHealth() {
       supabase.value.from('proc_feed_posts').select('published_at').gte('published_at', since24h).order('published_at', { ascending: false }).limit(200),
     ])
 
+    health.unavailable = { tasks: !!tasksRes.error, pipeline: !!pipeRes.error, archive: !!archRes.error, feed: !!feedRes.error }
     const taskRows = tasksRes.error ? [] : (tasksRes.data || [])
     health.octpTotal = taskRows.length
     health.octpSuccess = taskRows.filter((t: any) => t.status === 'success').length
@@ -111,6 +123,8 @@ async function loadHealth() {
     const feedRows = feedRes.error ? [] : (feedRes.data || [])
     health.feedCount24h = feedRows.length
     health.latestFeedAt = feedRows[0]?.published_at || ''
+  } catch {
+    health.unavailable = { tasks: true, pipeline: true, archive: true, feed: true }
   } finally {
     health.loading = false
   }
@@ -215,7 +229,8 @@ onMounted(loadItems)
         <div v-if="!releaseOnly" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 mb-5">
           <div class="content-block cursor-pointer hover:border-accent transition-colors" style="margin-bottom:0" @click="emit('navigate', 'octp-logs')">
             <div class="text-[10px] font-mono uppercase tracking-wider text-text-dim">今日 Octopus 采集</div>
-            <div class="flex items-baseline gap-2 mt-2">
+            <div v-if="health.loading || health.unavailable.tasks" class="read-caption">{{ health.loading ? '读取中…' : '暂时无法核验' }}</div>
+            <div v-else class="flex items-baseline gap-2 mt-2">
               <span class="text-2xl font-extrabold" style="color:var(--green)">{{ health.octpSuccess }}</span>
               <span class="text-xs font-mono text-text-muted">/ {{ health.octpTotal }} 成功</span>
               <span v-if="health.octpFailed" class="card-tag tag-fail ml-auto">{{ health.octpFailed }} 失败</span>
@@ -225,7 +240,8 @@ onMounted(loadItems)
 
           <div class="content-block cursor-pointer hover:border-accent transition-colors" style="margin-bottom:0" @click="emit('navigate', 'runs')">
             <div class="text-[10px] font-mono uppercase tracking-wider text-text-dim">最近日报 Pipeline</div>
-            <div v-if="health.latestPipelineRun" class="mt-2">
+            <div v-if="health.loading || health.unavailable.pipeline" class="read-caption">{{ health.loading ? '读取中…' : '暂时无法核验' }}</div>
+            <div v-else-if="health.latestPipelineRun" class="mt-2">
               <div class="flex items-center gap-2">
                 <span :class="['card-tag', health.latestPipelineRun.status === 'success' ? 'tag-done' : health.latestPipelineRun.status === 'failed' ? 'tag-fail' : 'tag-processing']">
                   {{ health.latestPipelineRun.status }}
@@ -234,7 +250,7 @@ onMounted(loadItems)
                 <span v-if="health.latestPipelineRun.table_suffix" class="text-[10px] font-mono text-text-dim">{{ health.latestPipelineRun.table_suffix }}</span>
               </div>
               <div class="text-[11px] font-mono text-text-muted mt-1.5">
-                输入 {{ health.latestPipelineRun.stats?.handed_off ?? health.latestPipelineRun.stats?.scraped ?? 0 }} · 精排 {{ health.latestPipelineRun.stats?.ranked ?? 0 }} · {{ formatTime(health.latestPipelineRun.started_at) }}
+                输入 {{ health.latestPipelineRun.stats?.handed_off ?? health.latestPipelineRun.stats?.scraped ?? '—' }} · 精排 {{ health.latestPipelineRun.stats?.ranked ?? '—' }} · {{ formatTime(health.latestPipelineRun.started_at) }}
               </div>
             </div>
             <div v-else class="text-xs text-text-dim mt-2">暂无运行记录</div>
@@ -242,7 +258,8 @@ onMounted(loadItems)
 
           <div class="content-block cursor-pointer hover:border-accent transition-colors" style="margin-bottom:0" @click="emit('navigate', 'archives')">
             <div class="text-[10px] font-mono uppercase tracking-wider text-text-dim">最新日报归档</div>
-            <div v-if="health.latestArchive" class="mt-2">
+            <div v-if="health.loading || health.unavailable.archive" class="read-caption">{{ health.loading ? '读取中…' : '暂时无法核验' }}</div>
+            <div v-else-if="health.latestArchive" class="mt-2">
               <div class="flex items-baseline gap-2">
                 <span class="text-lg font-extrabold font-mono text-text">{{ health.latestArchive.snapshot_date }}</span>
                 <span class="card-tag tag-done font-mono">{{ health.latestArchive.item_count }} 条</span>
@@ -256,12 +273,13 @@ onMounted(loadItems)
 
           <div class="content-block cursor-pointer hover:border-accent transition-colors" style="margin-bottom:0" @click="emit('navigate', 'feed-posts')">
             <div class="text-[10px] font-mono uppercase tracking-wider text-text-dim">近 24h 动态流</div>
-            <div class="flex items-baseline gap-2 mt-2">
+            <div v-if="health.loading || health.unavailable.feed" class="read-caption">{{ health.loading ? '读取中…' : '暂时无法核验' }}</div>
+            <div v-else class="flex items-baseline gap-2 mt-2">
               <span class="text-2xl font-extrabold" style="color:var(--blue)">{{ health.feedCount24h }}</span>
               <span class="text-xs font-mono text-text-muted">条已发布动态</span>
             </div>
             <div class="text-[11px] font-mono text-text-dim mt-1.5">
-              最新 {{ formatTime(health.latestFeedAt) }} · 查看双语流 →
+              <span v-if="!health.loading && !health.unavailable.feed && health.latestFeedAt">最新 {{ formatTime(health.latestFeedAt) }} · </span>查看动态 →
             </div>
           </div>
         </div>
@@ -354,7 +372,7 @@ onMounted(loadItems)
                 :disabled="dispatchingId === card.id"
                 @click="handleDispatch(card)"
               >
-                {{ dispatchingId === card.id ? '触发中...' : `触发 ${card.workflow}` }}
+                {{ dispatchingId === card.id ? '执行中…' : actionLabel(card) }}
               </button>
             </div>
           </div>
