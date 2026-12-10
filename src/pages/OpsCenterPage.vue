@@ -12,6 +12,7 @@ import {
 } from '@/composables/useAdminOps'
 import ToggleSwitch from '@/components/ToggleSwitch.vue'
 
+const props = defineProps<{ releaseOnly?: boolean }>()
 const emit = defineEmits<{ navigate: [tab: string] }>()
 
 const { supabase } = useSupabase()
@@ -49,11 +50,13 @@ for (const card of OPS_TASK_CARDS) {
   }
 }
 
-const visibleTasks = computed(() => OPS_TASK_CARDS.filter((c) => c.group === activeTaskGroup.value))
+const visibleTasks = computed(() => OPS_TASK_CARDS.filter(card => props.releaseOnly
+  ? ['site.build_deploy', 'site.feed_deploy', 'site.full_build'].includes(card.id)
+  : card.group === activeTaskGroup.value))
 
 const filteredRuns = computed(() => {
-  if (activeRepoFilter.value === 'all') return opsRuns.value
-  return opsRuns.value.filter((r) => r.repo === activeRepoFilter.value)
+  const repo = props.releaseOnly ? 'dooocs/ahaIndex2' : activeRepoFilter.value
+  return repo === 'all' ? opsRuns.value : opsRuns.value.filter(r => r.repo === repo)
 })
 
 function formatTime(value?: string | null) {
@@ -119,7 +122,10 @@ async function loadOpsRuns() {
   try {
     const data = await fetchOpsRuns(supabase.value, 8)
     opsRuns.value = data.runs || []
-    opsErrors.value = data.errors || {}
+    const errors = data.errors || {}
+    opsErrors.value = props.releaseOnly
+      ? Object.fromEntries(Object.entries(errors).filter(([repo]) => repo === 'dooocs/ahaIndex2'))
+      : errors
   } catch (e: any) {
     opsRuns.value = []
     const msg = e?.message || String(e)
@@ -138,7 +144,8 @@ async function loadOpsRuns() {
 }
 
 async function loadItems() {
-  await Promise.all([loadHealth(), loadOpsRuns()])
+  if (props.releaseOnly) await loadOpsRuns()
+  else await Promise.all([loadHealth(), loadOpsRuns()])
 }
 
 async function handleDispatch(card: OpsTaskCard) {
@@ -190,9 +197,10 @@ onMounted(loadItems)
       <!-- Header -->
       <div class="flex items-center justify-between gap-4 px-7 py-5 border-b border-border bg-surface">
         <div>
-          <h2 class="text-xl font-extrabold text-text tracking-tight">运维总览与任务触发</h2>
+          <h2 class="text-xl font-extrabold text-text tracking-tight">{{ releaseOnly ? '站点构建与发布' : '运维总览与任务触发' }}</h2>
           <p class="text-xs text-text-dim mt-1 font-mono">
-            今日健康快照 ({{ health.today }}) · 跨三仓 GitHub Actions 白名单调度
+            <template v-if="releaseOnly">发布到正式站点 · 日报增量、动态页与全量构建</template>
+            <template v-else>今日健康快照 ({{ health.today }}) · 跨三仓 GitHub Actions 白名单调度</template>
           </p>
         </div>
         <div class="flex items-center gap-2">
@@ -204,7 +212,7 @@ onMounted(loadItems)
 
       <div class="flex-1 overflow-y-auto px-7 py-5">
         <!-- 1. Today's Health Snapshot -->
-        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 mb-5">
+        <div v-if="!releaseOnly" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 mb-5">
           <div class="content-block cursor-pointer hover:border-accent transition-colors" style="margin-bottom:0" @click="emit('navigate', 'octp-logs')">
             <div class="text-[10px] font-mono uppercase tracking-wider text-text-dim">今日 Octopus 采集</div>
             <div class="flex items-baseline gap-2 mt-2">
@@ -267,8 +275,8 @@ onMounted(loadItems)
         <!-- 2. One-click Dispatch Console -->
         <div class="content-block">
           <div class="flex items-center justify-between gap-4 mb-4 flex-wrap">
-            <div class="block-label" style="margin-bottom:0">一键任务触发 (通过 admin-ops 安全代理)</div>
-            <div class="flex gap-1 bg-bg p-1 rounded-lg border border-border">
+            <div class="block-label" style="margin-bottom:0">{{ releaseOnly ? '发布任务' : '任务调度' }}</div>
+            <div v-if="!releaseOnly" class="flex gap-1 bg-bg p-1 rounded-lg border border-border">
               <button
                 type="button"
                 class="px-3 py-1 rounded-md text-xs font-semibold cursor-pointer"
@@ -355,9 +363,9 @@ onMounted(loadItems)
         <!-- 3. Live 3-Repo GitHub Actions Runs -->
         <div class="content-block">
           <div class="flex items-center justify-between gap-4 mb-3 flex-wrap">
-            <div class="block-label" style="margin-bottom:0">三仓 GitHub Actions 最近运行 ({{ filteredRuns.length }})</div>
+            <div class="block-label" style="margin-bottom:0">{{ releaseOnly ? '官网近期工作流' : '三仓 GitHub Actions 最近运行' }} ({{ filteredRuns.length }})</div>
             <div class="flex items-center gap-2 flex-wrap">
-              <div class="flex gap-1 bg-bg p-1 rounded-lg border border-border text-xs">
+              <div v-if="!releaseOnly" class="flex gap-1 bg-bg p-1 rounded-lg border border-border text-xs">
                 <button
                   v-for="r in ['all', 'dooocs/octopus', 'dooocs/ahaIndexSync', 'dooocs/ahaIndex2']"
                   :key="r"
@@ -379,7 +387,7 @@ onMounted(loadItems)
             <div v-for="(err, repo) in opsErrors" :key="repo">{{ repo }}: {{ err }}</div>
           </div>
 
-          <div v-if="loadingRuns && opsRuns.length === 0" class="text-center py-8 text-xs text-text-muted">加载三仓运行状态中...</div>
+          <div v-if="loadingRuns && opsRuns.length === 0" class="text-center py-8 text-xs text-text-muted">正在读取运行记录…</div>
           <div v-else-if="filteredRuns.length === 0" class="text-center py-8 text-xs text-text-dim">暂无可展示的 Actions 运行记录</div>
           <div v-else class="overflow-x-auto">
             <table class="w-full text-xs" style="border-collapse:separate; border-spacing:0 4px;">
@@ -414,7 +422,7 @@ onMounted(loadItems)
                         日志 ↗
                       </a>
                       <button
-                        v-if="run.status !== 'completed'"
+                        v-if="!releaseOnly && run.status !== 'completed'"
                         type="button"
                         class="btn-danger"
                         style="padding:3px 9px; font-size:11px;"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { publicPages, type PublicPage } from '../navigation/workspace'
+import { publicPages, pipelineStages as stages, type PublicPage } from '../navigation/workspace'
 import { useSupabase } from '../composables/useSupabase'
 
 const page = defineModel<PublicPage>('page', { required: true })
@@ -10,7 +10,6 @@ const businesses = [
   { id: 'feed', label: 'X 动态', keys: ['feed-process','feed-process','feed-build'] },
   { id: 'fitness', label: '运动图文', keys: ['fitness-process','fitness-process','feed-build'] },
 ]
-const stages = ['采集','加工','构建','上线核验']
 const tasks: Record<string, string> = {
   'daily-collect': '日报素材采集', 'daily-process': '日报加工', 'daily-build': '主站构建',
   'feed-process': 'X 动态采集与翻译', 'fitness-process': '运动图文采集与整理', 'feed-build': '动态页共享构建',
@@ -29,7 +28,7 @@ const dayAt = (t: number) => new Date(t + 8 * 3600_000).toISOString().slice(0, 1
 const days = Array.from({ length: 7 }, (_, index) => dayAt(Date.now() - index * 86400_000))
 const date = ref(days[0])
 const business = ref('all')
-const axis = ref('business')
+const axis = ref('stage')
 const board = ref<Board | null>(null)
 const loading = ref(true)
 const error = ref(false)
