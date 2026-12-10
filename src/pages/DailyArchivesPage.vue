@@ -1,19 +1,20 @@
 <script setup lang="ts">
+import ReadNotice from "@/components/ReadNotice.vue"
 import { onMounted, ref, shallowRef } from 'vue'
 import { useSupabase } from '@/composables/useSupabase'
-import { useToast } from '@/composables/useToast'
 
-const emit = defineEmits<{ openDisplayDate: [date: string] }>()
+
+const emit = defineEmits<{ openDisplayDate: [date: string]; published: [] }>()
 
 const { supabase } = useSupabase()
-const { showToast } = useToast()
+
 
 const subTab = ref<'daily' | 'weekly' | 'monthly'>('daily')
 const dailyArchives = shallowRef<any[]>([])
 const weeklyArchives = shallowRef<any[]>([])
 const monthlyArchives = shallowRef<any[]>([])
 const loading = ref(false)
-const error = ref('')
+const errors = ref({ daily: '', weekly: '', monthly: '' })
 
 function tierLabel(tier?: string | null) {
   if (tier === 'p90_plus') return 'Top 10%'
@@ -31,27 +32,20 @@ function tierClass(tier?: string | null) {
 
 async function loadItems() {
   loading.value = true
-  error.value = ''
+  errors.value = { daily: '', weekly: '', monthly: '' }
   try {
     const [daily, weekly, monthly] = await Promise.all([
       supabase.value.from('daily_archives').select('*').order('snapshot_date', { ascending: false }).limit(90),
       supabase.value.from('weekly_archives').select('*').order('year', { ascending: false }).order('week_number', { ascending: false }).limit(30),
       supabase.value.from('monthly_archives').select('*').order('month', { ascending: false }).limit(24),
     ])
-    if (daily.error) throw daily.error
     dailyArchives.value = daily.data || []
-    weeklyArchives.value = weekly.error ? [] : (weekly.data || [])
-    monthlyArchives.value = monthly.error ? [] : (monthly.data || [])
-    const partialErrors = [
-      weekly.error ? `周报加载失败: ${weekly.error.message}` : '',
-      monthly.error ? `月报加载失败: ${monthly.error.message}` : '',
-    ].filter(Boolean)
-    if (partialErrors.length > 0) {
-      error.value = partialErrors.join('；')
-    }
+    weeklyArchives.value = weekly.data || []
+    monthlyArchives.value = monthly.data || []
+    errors.value = { daily: daily.error?.message || '', weekly: weekly.error?.message || '', monthly: monthly.error?.message || '' }
   } catch (e: any) {
-    error.value = e?.message || String(e)
-    showToast(error.value)
+    const message = e?.message || String(e)
+    errors.value = { daily: message, weekly: message, monthly: message }
   } finally {
     loading.value = false
   }
@@ -67,7 +61,7 @@ onMounted(loadItems)
       <div class="flex items-center justify-between gap-4 px-7 py-5 border-b border-border bg-surface flex-wrap">
         <div>
           <h2 class="text-xl font-extrabold text-text tracking-tight">日报归档核验</h2>
-          <p class="text-xs text-text-dim mt-1 font-mono">daily_archives / weekly_archives / monthly_archives（生产发布归档）</p>
+          <p class="text-xs text-text-dim mt-1 font-mono">核对生产环境的日报、周报和月报归档</p>
         </div>
         <div class="flex items-center gap-2">
           <div class="flex gap-1 bg-bg p-1 rounded-lg border border-border">
@@ -77,7 +71,7 @@ onMounted(loadItems)
               :style="subTab === 'daily' ? 'background:var(--accent-glow); color:var(--accent-bright);' : 'color:var(--text-muted);'"
               @click="subTab = 'daily'"
             >
-              每日归档 ({{ dailyArchives.length }})
+              每日归档 ({{ loading || errors.daily ? '—' : dailyArchives.length }})
             </button>
             <button
               type="button"
@@ -85,7 +79,7 @@ onMounted(loadItems)
               :style="subTab === 'weekly' ? 'background:var(--accent-glow); color:var(--accent-bright);' : 'color:var(--text-muted);'"
               @click="subTab = 'weekly'"
             >
-              周报归档 ({{ weeklyArchives.length }})
+              周报归档 ({{ loading || errors.weekly ? '—' : weeklyArchives.length }})
             </button>
             <button
               type="button"
@@ -93,7 +87,7 @@ onMounted(loadItems)
               :style="subTab === 'monthly' ? 'background:var(--accent-glow); color:var(--accent-bright);' : 'color:var(--text-muted);'"
               @click="subTab = 'monthly'"
             >
-              月报归档 ({{ monthlyArchives.length }})
+              月报归档 ({{ loading || errors.monthly ? '—' : monthlyArchives.length }})
             </button>
           </div>
           <button class="btn-secondary" :disabled="loading" @click="loadItems">
@@ -103,12 +97,12 @@ onMounted(loadItems)
       </div>
 
       <div class="flex-1 overflow-y-auto px-7 py-5">
-        <div v-if="error" class="content-block" style="border-color:rgba(232,88,88,0.35);">
-          <div class="text-xs text-red">{{ error }}</div>
-        </div>
+        <ReadNotice v-if="errors[subTab]" title="暂时无法核验这组归档" :detail="errors[subTab]" @retry="loadItems" />
+        <button v-if="errors[subTab] && subTab === 'daily'" class="text-action" @click="emit('published')">查看公开日报交叉核对 →</button>
+        <p v-if="loading" class="read-caption">正在核验归档…</p>
 
         <!-- Daily Archives -->
-        <div v-if="subTab === 'daily'" class="content-block">
+        <div v-if="!loading && !errors[subTab] && subTab === 'daily'" class="content-block">
           <div v-if="loading && dailyArchives.length === 0" class="text-center py-10 text-xs text-text-muted">加载中...</div>
           <div v-else-if="dailyArchives.length === 0" class="text-center py-10 text-xs text-text-dim">暂无每日归档数据</div>
           <div v-else class="overflow-x-auto">
@@ -165,7 +159,7 @@ onMounted(loadItems)
         </div>
 
         <!-- Weekly Archives -->
-        <div v-else-if="subTab === 'weekly'" class="content-block">
+        <div v-else-if="!loading && !errors[subTab] && subTab === 'weekly'" class="content-block">
           <div v-if="weeklyArchives.length === 0" class="text-center py-10 text-xs text-text-dim">暂无周报归档数据</div>
           <div v-else class="overflow-x-auto">
             <table class="w-full text-xs" style="border-collapse:separate; border-spacing:0 4px;">
@@ -194,7 +188,7 @@ onMounted(loadItems)
         </div>
 
         <!-- Monthly Archives -->
-        <div v-else class="flex flex-col gap-3">
+        <div v-else-if="!loading && !errors[subTab] && subTab === 'monthly'" class="flex flex-col gap-3">
           <div v-if="monthlyArchives.length === 0" class="content-block text-center py-10 text-xs text-text-dim">暂无月报归档数据</div>
           <div v-for="row in monthlyArchives" :key="row.month" class="content-block">
             <div class="flex items-center justify-between gap-4 mb-2">

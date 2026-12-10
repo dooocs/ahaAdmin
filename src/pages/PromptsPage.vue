@@ -113,12 +113,6 @@ onMounted(loadItems)
         <div class="list-pane-header">
           <div>
             <div class="list-pane-title">Prompt 模板</div>
-            <div class="pt-stage-summary">
-              <span v-for="s in stages" :key="s" class="pt-stage-dot-wrap" :title="stageLabels[s]">
-                <span :class="['pt-stage-indicator', stageColorMap[s]]"></span>
-                {{ stageCounts[s] || 0 }}
-              </span>
-            </div>
           </div>
           <button class="btn-new" @click="create">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>

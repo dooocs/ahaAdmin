@@ -21,9 +21,10 @@ import SystemSettingsPage from '@/pages/SystemSettingsPage.vue'
 import PipelineRunsPage from '@/pages/PipelineRunsPage.vue'
 import AnalyticsPage from '@/pages/AnalyticsPage.vue'
 
+const props = defineProps<{ logDate?: string }>()
 const currentTab = defineModel<OwnerTab>('tab', { required: true })
-const emit = defineEmits<{ count: [tab: OwnerTab, count: number] }>()
-const octopusLogFocusDate = ref('')
+const emit = defineEmits<{ count: [tab: OwnerTab, count: number]; published: [] }>()
+const octopusLogFocusDate = ref(props.logDate || '')
 const octopusLogFocusRunId = ref('')
 const displayFocusDate = ref('')
 
@@ -57,7 +58,7 @@ function openDisplayForDate(date: string) {
       <ProcessedItemsPage v-if="currentTab === 'processed'" />
       <ItemsContentPage v-if="currentTab === 'content'" />
       <DisplayItemsPage v-if="currentTab === 'display'" :focus-date="displayFocusDate" />
-      <DailyArchivesPage v-if="currentTab === 'archives'" @open-display-date="openDisplayForDate" />
+      <DailyArchivesPage v-if="currentTab === 'archives'" @open-display-date="openDisplayForDate" @published="emit('published')" />
       <FeedPostsPage v-if="currentTab === 'feed-posts'" />
       <QaPage v-if="currentTab === 'qa'" />
       <ScrapersPage v-if="currentTab === 'scrapers'" @count="emit('count', 'scrapers', $event)" @navigate="navigateToTab" />

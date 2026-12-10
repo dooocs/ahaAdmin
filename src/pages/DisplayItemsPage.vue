@@ -19,6 +19,8 @@ const items = ref<any[]>([])
 const selectedItem = ref<any>(null)
 const selectedEnrichments = shallowRef<EnrichmentRow[]>([])
 const loadingEnrichments = ref(false)
+const archiveError = ref(false)
+let latestRequest = 0
 const archiveRecord = ref<any>(null)
 const loading = ref(false)
 const date = ref(props.focusDate || '')
@@ -56,13 +58,16 @@ watch(selectedItem, async (newVal) => {
 })
 
 async function loadItems() {
+  const request = ++latestRequest
   loading.value = true
   archiveRecord.value = null
+  archiveError.value = false
   try {
     if (!date.value) {
       const { data: latest } = await supabase.value
         .from(`display_items${settings.tableSuffix}`)
         .select('snapshot_date').order('snapshot_date', { ascending: false }).limit(1)
+      if (request !== latestRequest) return
       if (latest?.length) date.value = latest[0].snapshot_date
     }
     let query = supabase.value
@@ -70,14 +75,17 @@ async function loadItems() {
       .select('*').order('rank', { ascending: true })
     if (date.value) query = query.eq('snapshot_date', date.value)
     const { data, error } = await query
+    if (request !== latestRequest) return
     if (error) throw error
 
     if (date.value && !settings.isTest) {
-      const { data: arch } = await supabase.value
+      const { data: arch, error: readError } = await supabase.value
         .from('daily_archives')
         .select('snapshot_date, item_count, aha_score, aha_delta, percentile_tier')
         .eq('snapshot_date', date.value)
         .maybeSingle()
+      if (request !== latestRequest) return
+      archiveError.value = Boolean(readError)
       archiveRecord.value = arch || null
     }
 
@@ -101,13 +109,18 @@ async function loadItems() {
       }
     }
 
+    if (request !== latestRequest) return
     items.value = data || []
     selectedItem.value = items.value.length > 0 ? items.value[0] : null
     syncSources()
   } catch (e: any) {
+    if (request !== latestRequest) return
+    archiveError.value = true
+    items.value = []
+    selectedItem.value = null
     showToast(e.message)
   } finally {
-    loading.value = false
+    if (request === latestRequest) loading.value = false
   }
 }
 
@@ -130,7 +143,7 @@ onMounted(loadItems)
               {{ archiveRecord.item_count === items.length ? '已归档校验' : `归档差异 (${archiveRecord.item_count}/${items.length})` }}
             </span>
           </span>
-          <span v-else class="text-text-dim">未找到当日归档</span>
+          <span v-else class="text-text-dim">{{ loading ? '正在核验归档…' : archiveError ? '归档暂时无法核验' : '未找到当日归档' }}</span>
           <span v-if="archiveRecord?.aha_score != null" class="text-text-muted">AHA {{ archiveRecord.aha_score }}</span>
         </div>
         <div class="item-list">
@@ -148,8 +161,8 @@ onMounted(loadItems)
             <div class="card-meta">
               <div class="meta-pill"><div class="dot-live"></div><span class="live-label">{{ settings.isTest ? '测试' : '线上' }}</span></div>
               <div class="meta-pill">AHA {{ item.aha_index }}</div>
-              <div class="meta-pill" title="曝光">👁 {{ item.impressions || 0 }}</div>
-              <div class="meta-pill" title="点击">🖱 {{ item.clicks || 0 }}</div>
+              <div class="meta-pill" title="曝光">👁 {{ item.impressions ?? '—' }}</div>
+              <div class="meta-pill" title="点击">🖱 {{ item.clicks ?? '—' }}</div>
             </div>
           </div>
           <div v-if="filteredItems.length === 0 && !loading" class="p-10 text-center text-text-dim text-xs">暂无匹配内容</div>
@@ -191,15 +204,15 @@ onMounted(loadItems)
             <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px;">
               <div class="qa-score-card">
                 <div class="score-label">曝光 (Impression)</div>
-                <div class="score-val" style="color:var(--text)">{{ selectedItem.impressions || 0 }}</div>
+                <div class="score-val" style="color:var(--text)">{{ selectedItem.impressions ?? '—' }}</div>
               </div>
               <div class="qa-score-card">
                 <div class="score-label">点击 (Click)</div>
-                <div class="score-val" style="color:var(--text)">{{ selectedItem.clicks || 0 }}</div>
+                <div class="score-val" style="color:var(--text)">{{ selectedItem.clicks ?? '—' }}</div>
               </div>
               <div class="qa-score-card">
                 <div class="score-label">点击原文 (Original)</div>
-                <div class="score-val" style="color:var(--text)">{{ selectedItem.clicks_original || 0 }}</div>
+                <div class="score-val" style="color:var(--text)">{{ selectedItem.clicks_original ?? '—' }}</div>
               </div>
             </div>
           </div>

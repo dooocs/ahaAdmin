@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReadNotice from "@/components/ReadNotice.vue"
 import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useSupabase } from '@/composables/useSupabase'
 import { useToast } from '@/composables/useToast'
@@ -28,6 +29,7 @@ const pipelines = shallowRef<PipelineRow[]>([])
 const loading = ref(false)
 const busyId = ref<string | null>(null)
 const error = ref('')
+const dependencyError = ref('')
 const search = ref('')
 const viewMode = ref<'channel' | 'effective'>('channel')
 const selectedType = ref(octopusChannels[0]?.type || '')
@@ -172,15 +174,20 @@ function formatTime(value?: string | null) {
 async function loadItems() {
   loading.value = true
   error.value = ''
+  dependencyError.value = ''
   try {
     const [rows, types, pipelineRows] = await Promise.all([
       listOctopusScraperConfigs(supabase.value),
       listOctopusItemTypes(supabase.value),
-      listOctopusPipelines(supabase.value),
+      listOctopusPipelines(supabase.value).catch((cause) => {
+        dependencyError.value = cause?.message || String(cause)
+        return []
+      }),
     ])
     configs.value = rows
     itemTypes.value = types
     pipelines.value = pipelineRows
+    if (pipelineRows.some(row => !Array.isArray(row.octp_pipeline_sources))) dependencyError.value = '暂时无法核对采集源被哪些流程引用。'
     if (!selectedType.value && allChannels.value.length > 0) {
       selectedType.value = allChannels.value[0].type
     }
@@ -206,6 +213,7 @@ async function toggleEnabled(row: ScraperConfigRow, enabled: boolean) {
 }
 
 async function archiveRow(row: ScraperConfigRow) {
+  if (loading.value || dependencyError.value || error.value) return
   const dependents = references.value.get(row.id) || []
   if (dependents.length > 0) {
     alert(
@@ -390,7 +398,7 @@ onMounted(loadItems)
           <div>
             <div class="list-pane-title">Octopus 采集源</div>
             <div class="text-[11px] font-mono text-text-dim mt-0.5">
-              启用 {{ stats.enabled }}/{{ stats.total }} · 每日 {{ stats.daily }}
+              启用 {{ loading || error ? '—' : stats.enabled }}/{{ loading || error ? '—' : stats.total }} · 每日 {{ loading || error ? '—' : stats.daily }}
             </div>
           </div>
           <button class="btn-new" @click="openCreate()">
@@ -412,7 +420,7 @@ onMounted(loadItems)
             :style="viewMode === 'effective' ? 'background:var(--green-glow); color:var(--green);' : 'color:var(--text-muted);'"
             @click="viewMode = 'effective'"
           >
-            生效总览 ({{ stats.enabled }})
+            生效总览 ({{ loading || error ? '—' : stats.enabled }})
           </button>
         </div>
 
@@ -427,7 +435,7 @@ onMounted(loadItems)
                 <span>{{ collapsedGroups.has(itemType) ? '▸' : '▾' }}</span>
                 <span>{{ itemType }}</span>
               </span>
-              <span class="text-[10px] text-text-dim">{{ countEnabledByGroup(itemType) }}/{{ countByGroup(itemType) }}</span>
+              <span class="text-[10px] text-text-dim">{{ loading || error ? '—' : countEnabledByGroup(itemType) }}/{{ loading || error ? '—' : countByGroup(itemType) }}</span>
             </button>
 
             <div v-if="!collapsedGroups.has(itemType)" class="flex flex-col gap-1 mt-0.5">
@@ -441,7 +449,7 @@ onMounted(loadItems)
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-xs font-semibold text-text truncate">{{ ch.label }}</span>
                   <span class="text-[10px] font-mono text-text-muted">
-                    {{ countEnabledByScraper(ch.type, ch.itemType) }}/{{ countByScraper(ch.type, ch.itemType) }}
+                    {{ loading || error ? '—' : countEnabledByScraper(ch.type, ch.itemType) }}/{{ loading || error ? '—' : countByScraper(ch.type, ch.itemType) }}
                   </span>
                 </div>
                 <div class="text-[10px] font-mono text-text-dim mt-0.5 truncate">{{ ch.type }}</div>
@@ -454,19 +462,21 @@ onMounted(loadItems)
       <!-- Right: channel configs OR effective view -->
       <div class="detail-pane">
         <div class="detail-topbar">
-          <div class="mini-stat">总配置 <span class="mini-stat-val">{{ stats.total }}</span></div>
+          <div class="mini-stat">总配置 <span class="mini-stat-val">{{ loading || error ? '—' : stats.total }}</span></div>
           <div class="divider-v"></div>
-          <div class="mini-stat">启用中 <span class="mini-stat-val" style="color:var(--green)">{{ stats.enabled }}</span></div>
+          <div class="mini-stat">启用中 <span class="mini-stat-val" style="color:var(--green)">{{ loading || error ? '—' : stats.enabled }}</span></div>
           <div class="divider-v"></div>
-          <div class="mini-stat">每日采集 <span class="mini-stat-val" style="color:var(--blue)">{{ stats.daily }}</span></div>
+          <div class="mini-stat">每日采集 <span class="mini-stat-val" style="color:var(--blue)">{{ loading || error ? '—' : stats.daily }}</span></div>
           <div class="divider-v"></div>
-          <div class="mini-stat">渠道类型 <span class="mini-stat-val">{{ stats.channels }}</span></div>
+          <div class="mini-stat">渠道类型 <span class="mini-stat-val">{{ loading || error ? '—' : stats.channels }}</span></div>
           <div class="flex-1"></div>
           <button class="btn-secondary" @click="loadItems" :disabled="loading">{{ loading ? '加载中...' : '刷新' }}</button>
         </div>
 
+        <ReadNotice v-if="error" title="采集源配置暂时无法读取" :detail="error" @retry="loadItems" />
+        <ReadNotice v-else-if="dependencyError" title="流程依赖暂时无法核对" :detail="dependencyError" @retry="loadItems" />
         <!-- Effective View -->
-        <template v-if="viewMode === 'effective'">
+        <template v-if="!error && viewMode === 'effective'">
           <div class="detail-header">
             <div class="detail-title-row">
               <div class="detail-title">当前生效的采集配置</div>
@@ -550,11 +560,7 @@ onMounted(loadItems)
               </div>
             </div>
 
-            <div v-if="error" class="content-block" style="border-color: rgba(232,88,88,0.35);">
-              <div class="text-xs text-red">{{ error }}</div>
-            </div>
-
-            <div v-if="selectedConfigs.length === 0 && !loading" class="content-block text-center py-10 text-text-dim text-xs">
+            <div v-if="selectedConfigs.length === 0 && !loading && !error" class="content-block text-center py-10 text-text-dim text-xs">
               当前渠道下暂无配置，点击右上角「新增配置」创建。
             </div>
 
@@ -583,7 +589,7 @@ onMounted(loadItems)
                     @update:model-value="(val: boolean) => toggleEnabled(row, val)"
                   />
                   <button class="btn-secondary" :disabled="busyId === row.id" @click="openEdit(row)">编辑</button>
-                  <button class="btn-danger" :disabled="busyId === row.id" @click="archiveRow(row)">归档</button>
+                  <button class="btn-danger" :disabled="busyId === row.id || loading || !!dependencyError || !!error" @click="archiveRow(row)">归档</button>
                 </div>
               </div>
 

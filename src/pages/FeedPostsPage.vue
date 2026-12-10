@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import ReadNotice from "@/components/ReadNotice.vue"
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { useSupabase } from '@/composables/useSupabase'
-import { useToast } from '@/composables/useToast'
 import EmptyState from '@/components/EmptyState.vue'
 
 interface FeedPostRow {
@@ -34,7 +34,6 @@ interface FeedHiddenRow {
 }
 
 const { supabase } = useSupabase()
-const { showToast } = useToast()
 
 const mode = ref<'published' | 'hidden'>('published')
 const posts = shallowRef<FeedPostRow[]>([])
@@ -45,7 +44,7 @@ const authorFilter = ref('')
 const reasonFilter = ref('')
 const search = ref('')
 const loading = ref(false)
-const error = ref('')
+const errors = ref({ published: '', hidden: '' })
 
 const authors = computed(() => {
   const list = mode.value === 'published' ? posts.value : hiddenPosts.value
@@ -138,20 +137,20 @@ function isVideoMedia(m: any): boolean {
 
 async function loadItems() {
   loading.value = true
-  error.value = ''
+  errors.value = { published: '', hidden: '' }
   try {
     const [pubRes, hidRes] = await Promise.all([
       supabase.value.from('proc_feed_posts').select('*').order('published_at', { ascending: false }).limit(200),
       supabase.value.from('proc_feed_hidden').select('*').order('published_at', { ascending: false }).limit(200),
     ])
-    if (pubRes.error) throw pubRes.error
+    errors.value = { published: pubRes.error?.message || '', hidden: hidRes.error?.message || '' }
     posts.value = (pubRes.data || []) as FeedPostRow[]
-    hiddenPosts.value = hidRes.error ? [] : ((hidRes.data || []) as FeedHiddenRow[])
-    if (posts.value.length > 0 && !selectedPost.value) selectedPost.value = posts.value[0]
-    if (hiddenPosts.value.length > 0 && !selectedHidden.value) selectedHidden.value = hiddenPosts.value[0]
+    hiddenPosts.value = (hidRes.data || []) as FeedHiddenRow[]
+    selectedPost.value = posts.value.find(row => row.id === selectedPost.value?.id) || posts.value[0] || null
+    selectedHidden.value = hiddenPosts.value.find(row => row.id === selectedHidden.value?.id) || hiddenPosts.value[0] || null
   } catch (e: any) {
-    error.value = e?.message || String(e)
-    showToast(error.value)
+    const message = e?.message || String(e)
+    errors.value = { published: message, hidden: message }
   } finally {
     loading.value = false
   }
@@ -176,7 +175,7 @@ onMounted(loadItems)
           <div>
             <div class="list-pane-title">动态流内容</div>
             <div class="text-[11px] font-mono text-text-dim mt-0.5">
-              已发布 {{ posts.length }} · 已过滤 {{ hiddenPosts.length }}
+              已发布 {{ loading || errors.published ? '—' : posts.length }} · 已过滤 {{ loading || errors.hidden ? '—' : hiddenPosts.length }}
             </div>
           </div>
           <button class="btn-secondary" style="padding:5px 10px; font-size:12px;" :disabled="loading" @click="loadItems">
@@ -192,7 +191,7 @@ onMounted(loadItems)
               :style="mode === 'published' ? 'background:var(--green-glow); color:var(--green);' : 'color:var(--text-muted);'"
               @click="switchMode('published')"
             >
-              已发布 ({{ posts.length }})
+              已发布 ({{ loading || errors.published ? '—' : posts.length }})
             </button>
             <button
               type="button"
@@ -200,13 +199,13 @@ onMounted(loadItems)
               :style="mode === 'hidden' ? 'background:var(--orange-glow); color:var(--orange);' : 'color:var(--text-muted);'"
               @click="switchMode('hidden')"
             >
-              被过滤 ({{ hiddenPosts.length }})
+              被过滤 ({{ loading || errors.hidden ? '—' : hiddenPosts.length }})
             </button>
           </div>
 
           <div class="flex gap-2">
             <select v-model="authorFilter" class="form-select text-xs" style="padding:6px 8px; flex:1;">
-              <option value="">全部博主 ({{ authors.length }})</option>
+              <option value="">全部博主 ({{ errors[mode] || loading ? '—' : authors.length }})</option>
               <option v-for="a in authors" :key="a.author" :value="a.author">@{{ a.author }} ({{ a.count }})</option>
             </select>
             <select v-if="mode === 'hidden'" v-model="reasonFilter" class="form-select text-xs" style="padding:6px 8px; flex:1;">
@@ -225,7 +224,7 @@ onMounted(loadItems)
         </div>
 
         <div class="item-list">
-          <div v-if="error" class="p-4 text-xs text-red">{{ error }}</div>
+          <ReadNotice v-if="errors[mode]" title="这组动态暂时无法读取" :detail="errors[mode]" @retry="loadItems" />
           <div v-else-if="loading" class="p-10 text-center text-xs text-text-muted">加载动态中...</div>
 
           <!-- Published list -->
@@ -277,7 +276,7 @@ onMounted(loadItems)
       </div>
 
       <!-- Right: Published detail -->
-      <div class="detail-pane" v-if="mode === 'published' && selectedPost">
+      <div class="detail-pane" v-if="!errors[mode] && mode === 'published' && selectedPost">
         <div class="detail-topbar">
           <div class="mini-stat">博主 <span class="mini-stat-val font-mono">@{{ selectedPost.author }}</span></div>
           <div class="divider-v"></div>
@@ -365,7 +364,7 @@ onMounted(loadItems)
       </div>
 
       <!-- Right: Hidden detail -->
-      <div class="detail-pane" v-else-if="mode === 'hidden' && selectedHidden">
+      <div class="detail-pane" v-else-if="!errors[mode] && mode === 'hidden' && selectedHidden">
         <div class="detail-topbar">
           <div class="mini-stat">博主 <span class="mini-stat-val font-mono">@{{ selectedHidden.author }}</span></div>
           <div class="divider-v"></div>
@@ -404,7 +403,7 @@ onMounted(loadItems)
         </div>
       </div>
 
-      <EmptyState v-else title="选择一条动态查看详情" subtitle="支持查看已发布翻译动态与被过滤器拦截的动态" />
+      <EmptyState v-else :title="errors[mode] ? '动态详情暂不可用' : '选择一条动态查看详情'" :subtitle="errors[mode] ? '重新读取列表后可查看内容。' : '支持查看已发布翻译动态与被过滤器拦截的动态'" />
     </div>
   </div>
 </template>

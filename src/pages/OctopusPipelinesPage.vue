@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReadNotice from "@/components/ReadNotice.vue"
 import { computed, onMounted, ref, shallowReactive, shallowRef } from 'vue'
 import { useSupabase } from '@/composables/useSupabase'
 import { useToast } from '@/composables/useToast'
@@ -18,7 +19,7 @@ const { showToast } = useToast()
 
 const pipelines = shallowRef<PipelineRow[]>([])
 const configs = shallowRef<ScraperConfigRow[]>([])
-const runsByPipeline = shallowReactive<Record<string, PipelineRunRow[]>>({})
+const runsByPipeline = shallowReactive<Record<string, PipelineRunRow[] | null>>({})
 const loading = ref(false)
 const busyId = ref<string | null>(null)
 const error = ref('')
@@ -37,7 +38,7 @@ const configNameById = computed(() => {
 })
 
 function configName(id: string) {
-  return configNameById.value.get(id) || `已归档配置 ${id.slice(0, 8)}`
+  return configNameById.value.get(id) || `配置 ${id.slice(0, 8)}`
 }
 
 function asObject(val: JsonValue | undefined): Record<string, JsonValue> {
@@ -107,7 +108,7 @@ async function loadItems() {
         try {
           runsByPipeline[p.id] = await listOctopusPipelineRuns(supabase.value, p.id, 10)
         } catch {
-          runsByPipeline[p.id] = []
+          runsByPipeline[p.id] = null
         }
       }),
     )
@@ -150,14 +151,11 @@ onMounted(loadItems)
       </div>
 
       <div class="flex-1 overflow-y-auto px-7 py-5">
-        <div v-if="error" class="content-block" style="border-color:rgba(232,88,88,0.35);">
-          <div class="text-xs text-red">{{ error }}</div>
-        </div>
-
+        <ReadNotice v-if="error" title="加工流程暂时无法读取" :detail="error" @retry="loadItems" />
         <div v-if="loading && pipelines.length === 0" class="text-center py-12 text-xs text-text-muted">
           读取加工流程中...
         </div>
-        <div v-else-if="pipelines.length === 0" class="text-center py-12 text-xs text-text-dim">
+        <div v-else-if="!error && pipelines.length === 0" class="text-center py-12 text-xs text-text-dim">
           暂无加工流程配置
         </div>
 
@@ -203,21 +201,22 @@ onMounted(loadItems)
                 <div class="text-[10px] font-mono uppercase text-text-dim mb-1.5">读取来源</div>
                 <div class="flex flex-wrap gap-1">
                   <span
-                    v-for="sub in asList(asObject(pipeline.input.selector).sub_source_types)"
+                    v-for="sub in asList(asObject(pipeline.input?.selector).sub_source_types)"
                     :key="sub"
                     class="card-tag font-mono"
                   >{{ sub }}</span>
                   <span
-                    v-if="typeof asObject(pipeline.input.selector).window_hours === 'number'"
+                    v-if="typeof asObject(pipeline.input?.selector).window_hours === 'number'"
                     class="text-text-muted font-mono ml-1"
-                  >最近 {{ asObject(pipeline.input.selector).window_hours }}h</span>
+                  >最近 {{ asObject(pipeline.input?.selector).window_hours }}h</span>
                 </div>
               </div>
 
               <div class="bg-bg border border-border rounded-lg p-3">
                 <div class="text-[10px] font-mono uppercase text-text-dim mb-1.5">依赖的采集配置</div>
                 <div class="flex flex-wrap gap-1">
-                  <span v-if="!(pipeline.octp_pipeline_sources || []).length" class="text-text-dim">无</span>
+                  <span v-if="!Array.isArray(pipeline.octp_pipeline_sources)" class="text-text-dim">依赖暂时无法核对</span>
+                  <span v-else-if="!pipeline.octp_pipeline_sources.length" class="text-text-dim">无</span>
                   <span
                     v-for="src in (pipeline.octp_pipeline_sources || [])"
                     :key="src.scraper_config_id"
@@ -229,8 +228,8 @@ onMounted(loadItems)
               <div class="bg-bg border border-border rounded-lg p-3">
                 <div class="text-[10px] font-mono uppercase text-text-dim mb-1.5">模型与版本</div>
                 <div class="flex items-center gap-2 font-mono text-text">
-                  <span>{{ String(asObject(pipeline.input.llm).model || '-') }}</span>
-                  <span v-if="pipeline.input.prompt_version !== undefined" class="card-tag">
+                  <span>{{ String(asObject(pipeline.input?.llm).model || '-') }}</span>
+                  <span v-if="pipeline.input?.prompt_version !== undefined" class="card-tag">
                     prompt v{{ String(pipeline.input.prompt_version) }}
                   </span>
                 </div>
@@ -241,9 +240,10 @@ onMounted(loadItems)
           <!-- Runs table -->
           <div>
             <div class="text-[11px] font-mono uppercase tracking-wider text-text-dim mb-2">
-              最近运行记录 ({{ (runsByPipeline[pipeline.id] || []).length }})
+              最近运行记录 ({{ runsByPipeline[pipeline.id]?.length ?? '—' }})
             </div>
-            <div v-if="!(runsByPipeline[pipeline.id] || []).length" class="text-xs text-text-dim py-2">
+            <div v-if="!runsByPipeline[pipeline.id]" class="read-caption">{{ loading ? '正在读取运行记录…' : '运行记录暂不可用' }}</div>
+            <div v-else-if="!runsByPipeline[pipeline.id]?.length" class="text-xs text-text-dim py-2">
               还没有运行记录
             </div>
             <div v-else class="overflow-x-auto">

@@ -5,7 +5,8 @@ import BoardDrawer, { type BoardDetail } from '../components/BoardDrawer.vue'
 import { useSupabase } from '../composables/useSupabase'
 
 const page = defineModel<PublicPage>('page', { required: true })
-const { authError } = useSupabase()
+const emit = defineEmits<{ collectionLog: [date: string] }>()
+const { authError, isLoggedIn } = useSupabase()
 const props = defineProps<{ date: string; today: string }>()
 const { date, today } = toRefs(props)
 const businesses = [
@@ -23,10 +24,10 @@ const labels: Record<string, string> = {
   visible: '已展示', missing: '未见内容', historical: '无历史快照',
 }
 type Business = typeof businesses[number]
-type Run = { status: string; time: string | null }
+type Run = { status: string; time: string | null; id?: number; number?: number }
 type Edition = { date: string; count: number; title: string; source: string }
 type Post = { author: string; published: string; title: string; business: string }
-interface Board { date: string; archives: Edition[] | null; feed: Post[] | null; statuses: Record<string, Run> }
+interface Board { date: string; archives: Edition[] | null; feed: Post[] | null; statuses: Record<string, Run>; history?: Record<string, Run[] | null> }
 const business = ref('all')
 const axis = ref('stage')
 const view = ref<'cards'|'table'>('cards')
@@ -83,6 +84,34 @@ const runs = computed(() => {
   const keys = [...new Set(lines.value.flatMap(line => stageIndex === undefined ? line.keys : [line.keys[stageIndex]]))]
   return keys.map(key => ({ key, ...board.value?.statuses[key] })).sort((a,b) => (b.time || '').localeCompare(a.time || ''))
 })
+const progressPage = computed(() => page.value === 'collection' || page.value === 'processing')
+function runCount(key: string) {
+  const history = board.value?.history?.[key]
+  if (!history) return '—'
+  return history.filter(run => run.status === 'success').length + ' / ' + history.length
+}
+const historyPage = computed(() => page.value === 'workflows' || page.value === 'builds')
+const displayRuns = computed(() => {
+  if (!historyPage.value || !board.value?.history) return runs.value
+  return runs.value.flatMap(last => {
+    const history = board.value?.history?.[last.key]
+    return history ? history.map(run => ({ ...run, key: last.key })) : [last]
+  }).sort((a, b) => (b.time || '').localeCompare(a.time || ''))
+})
+const repos: Record<string, string> = {
+  'daily-collect':'octopus', 'daily-process':'ahaIndexSync', 'daily-build':'ahaIndex2',
+  'feed-process':'octopus', 'fitness-process':'octopus', 'feed-build':'ahaIndex2',
+}
+function runLinks(key: string, run?: Partial<Run>) {
+  return {
+    logUrl: isLoggedIn.value && run?.id ? 'https://github.com/dooocs/' + repos[key] + '/actions/runs/' + run.id : undefined,
+    collectionLog: isLoggedIn.value && repos[key] === 'octopus',
+  }
+}
+function openCollectionLog() {
+  selected.value = null
+  emit('collectionLog',date.value)
+}
 const posts = computed(() => (board.value?.feed || []).filter(p => business.value === 'all' || p.business === business.value))
 const editions = computed(() => (board.value?.archives || []).filter(a => a.date === date.value))
 const issues = computed(() => runs.value.filter(r => ['failure','timed_out','unavailable','cancelled'].includes(r.status || '')))
@@ -97,7 +126,7 @@ function openStage(line: Business, stage: number) {
   ]
   if (stage < 3) fields.push({ label: '开始时间', value: time(board.value?.statuses[key]?.time) })
   if (stage === 2) fields.push({ label: '上线核验', value: labels[state(line,3)] })
-  selected.value = { title: stage === 3 ? line.label + '上线核验' : tasks[key], fields, note: detail(line,stage) }
+  selected.value = { title: stage === 3 ? line.label + '上线核验' : tasks[key], fields, note: detail(line,stage), ...(stage < 3 ? runLinks(key,board.value?.statuses[key]) : {}) }
 }
 function openRun(run: typeof runs.value[number]) {
   const sources = businesses.filter(line => line.keys.includes(run.key))
@@ -105,7 +134,8 @@ function openRun(run: typeof runs.value[number]) {
     title: tasks[run.key],
     fields: [{label:'业务', value:sources.map(line=>line.label).join('、')}, {label:'业务日',value:date.value},
       {label:'开始时间',value:time(run.time)}, {label:'状态',value:labels[run.status || 'unavailable']}],
-    note: detail(sources[0], sources[0].keys.indexOf(run.key)),
+    ...runLinks(run.key,run),
+    note: historyPage.value ? '所选业务日内启动的工作流运行。' : detail(sources[0], sources[0].keys.indexOf(run.key)),
   }
 }
 function openEdition(item: Edition) {
@@ -164,9 +194,11 @@ function openPost(post: Post) {
         </section>
       </template>
       <div :class="{ 'board-columns': page==='overview' }">
-        <section v-if="page!=='published'" class="board-panel"><div class="panel-head"><h2>{{ page==='overview'?'最近工作流':'任务状态' }}</h2><small>各任务最近一次</small></div>
-          <table class="simple-table"><thead><tr><th>任务</th><th>开始时间</th><th>状态</th></tr></thead>
-          <tbody><tr v-for="r in runs" :key="r.key"><td><button class="row-link" @click="openRun(r)">{{ tasks[r.key] }}</button></td><td class="mono">{{ time(r.time) }}</td><td><span class="cell-status" :data-status="r.status"><i></i>{{ labels[r.status || 'unavailable'] }}</span></td></tr></tbody></table>
+        <section v-if="page!=='published'" class="board-panel"><div class="panel-head"><h2>{{ page==='overview'?'最近工作流':historyPage?'当日运行记录':'最近运行状态' }}</h2><small>{{ historyPage ? '按启动时间 · 每项最多 100 条' : '各任务最近一次' }}</small></div>
+          <table class="simple-table"><thead><tr><th>任务</th><th v-if="progressPage" title="按工作流启动记录统计，每项最多 100 次">成功 / 运行</th><th>北京时间</th><th>状态</th></tr></thead>
+          <tbody><tr v-for="r in displayRuns" :key="r.key + (r.id ?? r.time ?? '')"><td><button class="row-link" @click="openRun(r)">{{ tasks[r.key] }}<small v-if="historyPage && r.number" class="run-caption">#{{ r.number }}</small></button>
+              <small v-if="progressPage" class="run-caption">{{ r.key==='daily-collect' || r.key==='daily-process' ? '仅提供工作流状态' : '采集与加工共用一次运行' }}</small></td><td v-if="progressPage" class="mono">{{ runCount(r.key) }}</td><td class="mono">{{ time(r.time) }}</td><td><span class="cell-status" :data-status="r.status"><i></i>{{ labels[r.status || 'unavailable'] }}</span></td></tr></tbody></table>
+          <p v-if="historyPage && !displayRuns.length" class="empty">所选业务日没有运行记录。</p>
         </section>
         <section v-if="page==='published'||page==='overview'" class="board-panel">
           <div v-if="page==='overview'" class="panel-head"><h2>已发布内容</h2><button class="text-action" @click="page='published'">查看全部 →</button></div>
@@ -179,6 +211,6 @@ function openPost(post: Post) {
         </section>
       </div>
     </template>
-    <BoardDrawer v-if="selected" :item="selected" @close="selected=null" />
+    <BoardDrawer v-if="selected" :item="selected" @close="selected=null" @collection-log="openCollectionLog" />
   </section>
 </template>

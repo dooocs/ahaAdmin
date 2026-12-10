@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { beijingTime } from "@/composables/useHelpers"
 import { ref, reactive, onMounted } from 'vue'
 import { useSupabase } from '@/composables/useSupabase'
 import { useToast } from '@/composables/useToast'
@@ -77,7 +78,7 @@ onMounted(loadItems)
       <div class="flex items-center justify-between px-7 py-5 border-b border-border bg-surface">
         <div>
           <h2 class="text-xl font-extrabold text-text tracking-tight">Pipeline 运行监控</h2>
-          <p class="text-xs text-text-dim mt-1 font-mono">日报输入、加工和发布记录</p>
+          <p class="text-xs text-text-dim mt-1 font-mono">日报输入、加工和发布记录 · 北京时间</p>
         </div>
         <button class="btn-secondary" @click="loadItems">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
@@ -102,7 +103,7 @@ onMounted(loadItems)
               <div class="card-meta mt-1">
                 <div class="meta-pill">
                   <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                  {{ new Date(pr.started_at).toLocaleString() }}
+                  {{ beijingTime(pr.started_at) }}
                 </div>
                 <div class="meta-pill" v-if="pr.finished_at">耗时 {{ getDuration(pr.started_at, pr.finished_at) }}</div>
                 <div v-if="pr.table_suffix" class="meta-pill">suffix: {{ pr.table_suffix }}</div>
@@ -124,7 +125,7 @@ onMounted(loadItems)
             <div class="divider-v"></div>
             <div class="mini-stat">类型 <span class="mini-stat-val">{{ selectedRun.run_type }}</span></div>
             <div class="divider-v"></div>
-            <div class="mini-stat">开始 <span class="mini-stat-val">{{ new Date(selectedRun.started_at).toLocaleString() }}</span></div>
+            <div class="mini-stat">开始 <span class="mini-stat-val">{{ beijingTime(selectedRun.started_at) }}</span></div>
             <div v-if="selectedRun.finished_at" class="divider-v"></div>
             <div v-if="selectedRun.finished_at" class="mini-stat">耗时 <span class="mini-stat-val">{{ getDuration(selectedRun.started_at, selectedRun.finished_at) }}</span></div>
           </div>

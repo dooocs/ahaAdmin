@@ -44,16 +44,20 @@ async function publicFeed(fetcher: typeof fetch) {
 async function workflow(repo: string, file: string, day: string, fetcher: typeof fetch) {
   const start = Date.parse(day + 'T00:00:00+08:00')
   const range = new Date(start).toISOString() + '..' + new Date(start + 86400_000 - 1000).toISOString()
-  const params = new URLSearchParams({ branch: 'main', per_page: '1', created: range })
+  const params = new URLSearchParams({ branch: 'main', per_page: '100', created: range })
   const url = 'https://api.github.com/repos/dooocs/' + repo + '/actions/workflows/' + file + '/runs?' + params
   const data = await (await get(url, fetcher)).json()
   if (!Array.isArray(data.workflow_runs)) throw new Error('invalid_runs')
-  const [run] = data.workflow_runs
-  if (!run) return { status: 'none', time: null }
-  const status = run.status === 'completed'
-    ? ['success','failure','cancelled','skipped','timed_out','neutral'].includes(run.conclusion) ? run.conclusion : 'other'
-    : run.status === 'in_progress' ? 'running' : 'queued'
-  return { status, time: short(run.created_at, 32) }
+  return data.workflow_runs.map((run: { status: string; conclusion: string; created_at: string; id?: number; run_number?: number }) => {
+    const status = run.status === 'completed'
+      ? ['success','failure','cancelled','skipped','timed_out','neutral'].includes(run.conclusion) ? run.conclusion : 'other'
+      : run.status === 'in_progress' ? 'running' : 'queued'
+    return {
+      status, time: short(run.created_at, 32),
+      ...(typeof run.id === 'number' && Number.isSafeInteger(run.id) && run.id > 0 ? { id: run.id } : {}),
+      ...(typeof run.run_number === 'number' && Number.isSafeInteger(run.run_number) && run.run_number > 0 ? { number: run.run_number } : {}),
+    }
+  })
 }
 
 export async function publicBoard(request: Request, fetcher: typeof fetch = fetch, now = Date.now()) {
@@ -64,13 +68,16 @@ export async function publicBoard(request: Request, fetcher: typeof fetch = fetc
   if (!validDates.includes(date) || [...params.keys()].some(k => k !== 'date') || params.getAll('date').length > 1)
     return Response.json({ error: 'invalid_date' }, { status: 400, headers: { 'Cache-Control': 'no-store' } })
 
-  const [archives, feed, statuses] = await Promise.all([
+  const [archives, feed, results] = await Promise.all([
     editions(date, fetcher).catch(() => null),
     date === validDates[0] ? publicFeed(fetcher).catch(() => null) : Promise.resolve(null),
     Promise.all(flows.map(async ([key, repo, file]) => [key,
-      await workflow(repo, file, date, fetcher).catch(() => ({ status: 'unavailable', time: null }))])),
+      await workflow(repo, file, date, fetcher).catch(() => null)] as const)),
   ])
-  return Response.json({ date, archives, feed, statuses: Object.fromEntries(statuses) }, {
+  const statuses = Object.fromEntries(results.map(([key, rows]) => [
+    key, rows?.[0] || { status: rows ? 'none' : 'unavailable', time: null },
+  ]))
+  return Response.json({ date, archives, feed, statuses, history: Object.fromEntries(results) }, {
     headers: { 'Cache-Control': 'public, max-age=60, s-maxage=600, stale-while-revalidate=1800' },
   })
 }

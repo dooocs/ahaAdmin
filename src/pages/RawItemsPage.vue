@@ -21,6 +21,12 @@ const date = ref(todayStr())
 
 const { activeSources, dynamicSourceOptions, filteredItems, toggleSource, toggleAllSources, syncSources } = useSourceFilter(rawItems)
 
+function displayTitle(title: string) {
+  return (title || '').replace(/&(gt|lt|amp|quot|#39);/g, (_, key: string) => ({
+    gt: '>', lt: '<', amp: '&', quot: '"', '#39': "'",
+  }[key] || ''))
+}
+
 const filteredMetadata = computed(() => {
   if (!selectedItem.value) return null
   const { title, ...rest } = selectedItem.value
@@ -82,7 +88,7 @@ onMounted(loadItems)
             @click="selectedItem = item"
           >
             <div class="card-top">
-              <div class="card-title">{{ item.title }}</div>
+              <div class="card-title">{{ displayTitle(item.title) }}</div>
               <span :class="['card-tag', item._processed ? 'tag-done' : 'tag-pending']">
                 {{ item._processed ? '已完成' : '待处理' }}
               </span>
@@ -115,7 +121,7 @@ onMounted(loadItems)
         </div>
         <div class="detail-header">
           <div class="detail-title-row">
-            <div class="detail-title">{{ selectedItem.title }}</div>
+            <div class="detail-title">{{ displayTitle(selectedItem.title) }}</div>
             <span :class="['card-tag', selectedItem._processed ? 'tag-done' : 'tag-pending']">
               {{ selectedItem._processed ? '已完成' : '待处理' }}
             </span>
