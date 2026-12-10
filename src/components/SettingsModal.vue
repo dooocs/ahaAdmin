@@ -19,8 +19,8 @@ const { settings } = useSettings()
     <h2 class="text-2xl font-extrabold mb-8 text-text tracking-tighter">系统配置</h2>
     <div class="space-y-6">
       <div>
-        <label class="block text-[10px] font-bold text-text-dim uppercase tracking-widest mb-2">Kimi API Key</label>
-        <input v-model="settings.kimiKey" type="password" class="w-full bg-surface2 border border-border rounded-xl px-4 py-3 text-sm text-text focus:border-accent outline-none transition-all">
+        <label class="block text-[10px] font-bold text-text-dim uppercase tracking-widest mb-2">DeepSeek API Key</label>
+        <input v-model="settings.deepseekKey" type="password" class="w-full bg-surface2 border border-border rounded-xl px-4 py-3 text-sm text-text focus:border-accent outline-none transition-all">
       </div>
       <div>
         <label class="block text-[10px] font-bold text-text-dim uppercase tracking-widest mb-2">Table Suffix</label>

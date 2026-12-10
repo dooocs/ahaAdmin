@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
+import { DEFAULT_MODEL, DEFAULT_BASE_URL, deepSeekProvider } from '@/composables/useQaLlm'
 import { renderSafeMarkdown } from '@/composables/useSanitize'
 import { useSupabase } from '@/composables/useSupabase'
 import { useToast } from '@/composables/useToast'
@@ -17,7 +18,7 @@ const stageFilter = ref('all')
 
 const modal = reactive({
   show: false, isNew: true,
-  form: { id: null as any, name: '', stage: 'process', template: '', model: 'kimi-k2.5', model_base_url: 'https://api.moonshot.cn/v1', temperature: 0.3, max_retries: 3, request_interval: 0.5, enabled: true, version: 1 }
+  form: { id: null as any, name: '', stage: 'process', template: '', model: DEFAULT_MODEL, model_base_url: DEFAULT_BASE_URL, temperature: 0.3, max_retries: 3, request_interval: 0.5, enabled: true, version: 1 }
 })
 
 const stages = ['process', 'enrich', 'rank', 'archive', 'qa'] as const
@@ -64,7 +65,7 @@ async function loadItems() {
 
 function create() {
   modal.isNew = true
-  modal.form = { id: null, name: '', stage: 'process', template: '', model: 'kimi-k2.5', model_base_url: 'https://api.moonshot.cn/v1', temperature: 0.3, max_retries: 3, request_interval: 0.5, enabled: true, version: 1 }
+  modal.form = { id: null, name: '', stage: 'process', template: '', model: DEFAULT_MODEL, model_base_url: DEFAULT_BASE_URL, temperature: 0.3, max_retries: 3, request_interval: 0.5, enabled: true, version: 1 }
   modal.show = true
 }
 
@@ -72,8 +73,9 @@ function edit(pt: any) { modal.isNew = false; modal.form = { ...pt }; modal.show
 
 async function save() {
   const f = modal.form
-  const payload = { name: f.name, stage: f.stage, template: f.template, model: f.model, model_base_url: f.model_base_url, temperature: f.temperature, max_retries: f.max_retries, request_interval: f.request_interval, enabled: f.enabled, version: f.version }
   try {
+    const provider = deepSeekProvider(f.model, f.model_base_url)
+    const payload = { name: f.name, stage: f.stage, template: f.template, ...provider, temperature: f.temperature, max_retries: f.max_retries, request_interval: f.request_interval, enabled: f.enabled, version: f.version }
     if (modal.isNew) { const { error } = await supabase.value.from('prompt_templates').insert([payload]); if (error) throw error; showToast('Prompt 已创建') }
     else { const { error } = await supabase.value.from('prompt_templates').update(payload).eq('id', f.id); if (error) throw error; showToast('Prompt 已更新') }
     modal.show = false; await loadItems()

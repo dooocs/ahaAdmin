@@ -3,7 +3,7 @@ import { reactive } from 'vue'
 const settings = reactive({
   supabaseUrl: new URL(import.meta.env.VITE_AHA_ALIYUN_SUPABASE_URL).origin,
   supabaseKey: '',
-  kimiKey: '',
+  deepseekKey: '',
   tableSuffix: '',
   isTest: false
 })
@@ -15,7 +15,7 @@ export function useSettings() {
     try {
       const parsed = JSON.parse(saved)
       if (!parsed || typeof parsed !== 'object') return
-      settings.kimiKey = typeof parsed.kimiKey === 'string' ? parsed.kimiKey : ''
+      settings.deepseekKey = typeof parsed.deepseekKey === 'string' ? parsed.deepseekKey : ''
       settings.tableSuffix = typeof parsed.tableSuffix === 'string' ? parsed.tableSuffix : ''
       settings.isTest = settings.tableSuffix === '_test' || Boolean(parsed.isTest && !settings.tableSuffix)
       if (settings.isTest && !settings.tableSuffix) settings.tableSuffix = '_test'
