@@ -1,3 +1,5 @@
+import { getCollectionReference } from '../server/collection-reference.mjs'
+
 type EnvGetter = (name: string) => string | undefined
 
 type OpsTaskId =
@@ -323,6 +325,14 @@ async function handleAdminOps(
 
   const action = body.action
   if (action === 'access') return reply({ owner: true })
+
+  if (action === 'collection_reference') {
+    try {
+      return reply(await getCollectionReference(fetcher))
+    } catch (cause) {
+      return reply({ error: 'collection_reference_unavailable', detail: cause instanceof Error ? cause.message : undefined }, 502)
+    }
+  }
 
   const ghToken = env('GH_OPS_PAT') || ''
   if (!ghToken) return reply({ error: 'gh_token_not_configured' }, 503)

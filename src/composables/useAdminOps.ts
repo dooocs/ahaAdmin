@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 
+import type { CollectionReference } from '../lib/collectionSources'
+
 export interface OpsRunItem {
   id: number
   repo: string
@@ -208,6 +210,10 @@ async function invokeAdminOps(
     throw err
   }
   return parsed
+}
+
+export function fetchCollectionReference(supabase: SupabaseClient): Promise<CollectionReference> {
+  return invokeAdminOps(supabase, { action: 'collection_reference' })
 }
 
 export async function fetchOpsRuns(

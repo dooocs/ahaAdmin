@@ -91,7 +91,7 @@ async function withMockRuntime<T>(
       return new Response(null, { status: 201 })
     }
 
-    if (url.startsWith('https://api.github.com/')) {
+    if (url.startsWith('https://api.github.com/') || url.startsWith('https://raw.githubusercontent.com/')) {
       if (opts.githubResponse) return opts.githubResponse(url, init)
       return new Response(null, { status: 204 })
     }
@@ -461,5 +461,24 @@ test('access requires the single confirmed owner even with old wildcard settings
   }, async () => {
     assert.equal((await adminOpsEndpoint.fetch(makeRequest({ action: 'access' }))).status, 403)
     assert.equal((await adminOpsEndpoint.fetch(makeRequest({ action: 'access' }, { auth:null }))).status, 401)
+  })
+})
+
+test('collection reference requires an owner session and reads only public Octopus files without a GitHub token', async () => {
+  await withMockRuntime({
+    env: { GH_OPS_PAT: undefined },
+    githubResponse: url => url.endsWith('.yml')
+      ? new Response("on:\n  schedule:\n    - cron: '40 16 * * *'")
+      : Response.json([]),
+  }, async calls => {
+    const guest = await adminOpsEndpoint.fetch(makeRequest({ action: 'collection_reference' }, { auth: null }))
+    assert.equal(guest.status, 401)
+    assert.equal(calls.length, 0)
+    const owner = await adminOpsEndpoint.fetch(makeRequest({ action: 'collection_reference' }))
+    assert.equal(owner.status, 200)
+    assert.deepEqual((await owner.json()).schedules.daily, [{ cron: '40 16 * * *', timezone: 'UTC' }])
+    const files = calls.filter(call => call.url.startsWith('https://raw.githubusercontent.com/dooocs/octopus/main/'))
+    assert.equal(files.length, 5)
+    for (const file of files) assert.equal(file.headers.Authorization, undefined)
   })
 })

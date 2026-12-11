@@ -2,13 +2,13 @@
 import { computed } from 'vue'
 import BrandMark from './BrandMark.vue'
 import { useSupabase } from '../composables/useSupabase'
-import { sections, isPublicPage, type PageId, type Section } from '../navigation/workspace'
+import { sections, isPublicPage, sectionLanding, type PageId, type Section } from '../navigation/workspace'
 
 const props = defineProps<{ section: Section; active: PageId; counts: Partial<Record<PageId, number>>; isTest: boolean }>()
 const emit = defineEmits<{ navigate: [page: PageId]; environment: [test: boolean]; settings: [] }>()
 const { isLoggedIn, authUser, authBusy, loginWithGithub, logout } = useSupabase()
 const items = computed(() => props.section.items.filter(item => isLoggedIn.value || isPublicPage(item.id)))
-const productionSite = computed(() => props.active === 'published' || props.active === 'site-release')
+const productionSite = computed(() => props.active === 'published' || props.active === 'site-release' || props.active === 'octp-sources')
 const icons: Record<Section['id'], string> = {
   dashboard: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   collect: 'M4 13l3-8h10l3 8v6H4z M4 13h5l1 3h4l1-3h5',
@@ -24,7 +24,7 @@ const icons: Record<Section['id'], string> = {
     <nav class="stage-list" aria-label="主导航">
       <button v-for="group in sections" :key="group.id" type="button"
         :aria-current="group.id === section.id ? 'true' : undefined"
-        @click="group.id !== section.id && emit('navigate',group.items[0].id)">
+        @click="(group.id !== section.id || group.id === 'collect') && emit('navigate', sectionLanding(group, isLoggedIn))">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path :d="icons[group.id]" /></svg>
         {{ group.label }}
       </button>
@@ -37,7 +37,7 @@ const icons: Record<Section['id'], string> = {
     </nav>
     <footer class="board-side-foot">
       <div v-if="isLoggedIn" class="account-tools">
-        <select aria-label="管理环境" :disabled="productionSite" :title="productionSite ? '当前查看正式站点' : '切换管理环境'"
+        <select aria-label="管理环境" :disabled="productionSite" :title="active === 'octp-sources' ? '当前查看生产采集配置' : productionSite ? '当前查看正式站点' : '切换管理环境'"
           :value="!productionSite && isTest ? 'test' : 'prod'"
           @change="emit('environment', ($event.target as HTMLSelectElement).value === 'test')">
           <option value="prod">生产</option><option value="test">测试</option>
