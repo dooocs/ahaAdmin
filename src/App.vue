@@ -5,7 +5,7 @@ import AppToast from './components/AppToast.vue'
 import { useSettings } from './composables/useSettings'
 import { useSupabase } from './composables/useSupabase'
 import { useToast } from './composables/useToast'
-import { sections, isPublicPage, type PageId, type OwnerTab } from './navigation/workspace'
+import { sections, isPublicPage, sectionLanding, type PageId, type OwnerTab } from './navigation/workspace'
 import PublicBoard from './pages/PublicBoard.vue'
 
 const OwnerWorkspace = defineAsyncComponent(() => import('./OwnerWorkspace.vue'))
@@ -62,7 +62,7 @@ watch(isLoggedIn, owner => {
     readPageLink()
   }
   else {
-    if (!isPublicPage(active.value)) active.value = section.value.items[0].id
+    if (!isPublicPage(active.value)) active.value = sectionLanding(section.value, false)
     counts.value = {}
     showSettings.value = false
   }

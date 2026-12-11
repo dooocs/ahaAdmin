@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import type { OwnerTab } from './navigation/workspace'
 
 import OpsCenterPage from '@/pages/OpsCenterPage.vue'
+import OctopusSourcesPage from '@/pages/OctopusSourcesPage.vue'
 import OctopusConfigsPage from '@/pages/OctopusConfigsPage.vue'
 import OctopusObservationsPage from '@/pages/OctopusObservationsPage.vue'
 import OctopusLogsPage from '@/pages/OctopusLogsPage.vue'
@@ -50,6 +51,7 @@ function openDisplayForDate(date: string) {
     <div class="main">
       <OpsCenterPage v-if="currentTab === 'site-release'" release-only @navigate="navigateToTab" />
       <OpsCenterPage v-if="currentTab === 'ops-center'" @navigate="navigateToTab" />
+      <OctopusSourcesPage v-if="currentTab === 'octp-sources'" />
       <OctopusConfigsPage v-if="currentTab === 'octp-configs'" @count="emit('count', 'octp-configs', $event)" />
       <OctopusObservationsPage v-if="currentTab === 'octp-observations'" />
       <OctopusLogsPage v-if="currentTab === 'octp-logs'" :focus-date="octopusLogFocusDate" :focus-run-id="octopusLogFocusRunId" />

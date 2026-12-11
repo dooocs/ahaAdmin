@@ -17,14 +17,15 @@ export const sections = [
     publicItem('overview'),
   ] },
   { id: 'collect', label: '采集', items: [
+    { id: 'octp-sources', label: '采集来源' },
     publicItem('collection'),
     { id: 'octp-configs', label: '采集源配置' },
     { id: 'octp-observations', label: '原始采集观测' },
-    { id: 'raw', label: '日报原始素材' },
     { id: 'octp-logs', label: '采集运行日志' },
   ] },
   { id: 'process', label: '加工', items: [
     publicItem('processing'),
+    { id: 'raw', label: '日报原始素材' },
     { id: 'processed', label: '日报加工结果' },
     { id: 'feed-posts', label: '动态加工结果' },
     { id: 'octp-pipelines', label: '加工流程' },
@@ -54,6 +55,10 @@ export type PageId = Section['items'][number]['id']
 export type OwnerTab = Exclude<PageId, PublicPage>
 export function isPublicPage(id: PageId): id is PublicPage {
   return Object.hasOwn(publicPageLabels, id)
+}
+
+export function sectionLanding(section: Section, owner: boolean): PageId {
+  return section.items.find(item => owner || isPublicPage(item.id))!.id
 }
 
 export const pipelineStages = ['采集', '加工', '构建发布', '上线核验'] as const
