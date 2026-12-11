@@ -7,7 +7,6 @@ import { fetchCollectionReference } from '@/composables/useAdminOps'
 import { buildSourceDirectory, platformLabels, platforms, type CollectionReference, type Identity, type Platform } from '@/lib/collectionSources'
 import type { ScraperConfigRow } from '@/types/octopus'
 
-const emit = defineEmits<{ count: [count: number] }>()
 const { supabase } = useSupabase()
 const inputs = shallowRef<{ configs: ScraperConfigRow[]; reference: CollectionReference } | null>(null)
 const names = shallowRef<Identity[]>([])
@@ -34,7 +33,6 @@ const offset = computed(() => (page.value - 1) * size)
 const visible = computed(() => filtered.value.slice(offset.value, offset.value + size))
 watch([filter, query], () => { page.value = 1 }, { flush: 'sync' })
 watch(pages, total => { page.value = Math.min(page.value, total) }, { flush: 'sync' })
-watch(directory, catalog => { if (catalog) emit('count', catalog.rows.length) })
 
 async function load() {
   if (busy.value) return
@@ -96,6 +94,7 @@ onMounted(() => { void load(); void loadNames() })
     </div>
 
     <ReadNotice v-if="error" :title="directory ? '刷新失败，当前显示上次读取的来源。' : '采集来源读取失败。'" :detail="error" @retry="load" />
+    <ReadNotice v-if="inputs?.reference.stateUnconfirmed" title="定时任务的启停状态暂时无法核实，当前按工作流配置的时间展示。" @retry="load" />
     <ReadNotice v-if="directory?.issues.length" title="部分采集配置缺少可识别的来源，下表仅统计已识别的来源。" :detail="directory.issues.join('；')" @retry="load" />
     <p v-if="busy && !directory" class="board-note" role="status">正在读取采集配置和定时计划…</p>
 
@@ -107,7 +106,7 @@ onMounted(() => { void load(); void loadNames() })
             <tr v-for="row in visible" :key="row.id">
               <td class="platform">{{ platformLabels[row.kind] }}</td>
               <th scope="row">{{ row.name }}<small class="mobile-frequency">{{ row.schedules.join('，另有') }}</small></th>
-              <td><a :href="row.href" target="_blank" rel="noopener noreferrer" :title="row.href">{{ row.address }}</a></td>
+              <td><a :class="{ 'website-link': row.kind === 'website' }" :href="row.href" target="_blank" rel="noopener noreferrer" :title="row.href">{{ row.address }}</a></td>
               <td class="frequency"><span v-for="(schedule, index) in row.schedules" :key="schedule">{{ index ? '另有' : '' }}{{ schedule }}</span></td>
             </tr>
           </tbody>
@@ -153,8 +152,10 @@ onMounted(() => { void load(); void loadNames() })
 .source-footer span { font-variant-numeric:tabular-nums; }
 @media (max-width:680px) {
   .search-wrap { width:100%; }
-  .source-table thead th:first-child { width:20%; }
-  .source-table thead th:nth-child(2) { width:43%; }
+  .source-table thead th:first-child { width:62px; }
+  .source-table .platform { font-size:11px; white-space:nowrap; }
+  .source-table .website-link { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .source-table thead th:nth-child(2) { width:39%; }
   .source-table .frequency { display:none; }
   .mobile-frequency { display:block; }
   .mobile-timezone { display:inline; }

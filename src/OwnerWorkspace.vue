@@ -51,7 +51,7 @@ function openDisplayForDate(date: string) {
     <div class="main">
       <OpsCenterPage v-if="currentTab === 'site-release'" release-only @navigate="navigateToTab" />
       <OpsCenterPage v-if="currentTab === 'ops-center'" @navigate="navigateToTab" />
-      <OctopusSourcesPage v-if="currentTab === 'octp-sources'" @count="emit('count', 'octp-sources', $event)" />
+      <OctopusSourcesPage v-if="currentTab === 'octp-sources'" />
       <OctopusConfigsPage v-if="currentTab === 'octp-configs'" @count="emit('count', 'octp-configs', $event)" />
       <OctopusObservationsPage v-if="currentTab === 'octp-observations'" />
       <OctopusLogsPage v-if="currentTab === 'octp-logs'" :focus-date="octopusLogFocusDate" :focus-run-id="octopusLogFocusRunId" />

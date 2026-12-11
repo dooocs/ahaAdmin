@@ -328,7 +328,7 @@ async function handleAdminOps(
 
   if (action === 'collection_reference') {
     try {
-      return reply(await getCollectionReference(fetcher))
+      return reply(await getCollectionReference(fetcher, env('GH_OPS_PAT')))
     } catch (cause) {
       return reply({ error: 'collection_reference_unavailable', detail: cause instanceof Error ? cause.message : undefined }, 502)
     }

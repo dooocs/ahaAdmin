@@ -68,11 +68,27 @@ test('Octopus workflow cron and creator overrides are read from upstream with on
     Response.json([url.endsWith('subscriptions.json') ? { ...base, name: 'New' } : base])
   const result = await readCollectionReference(fake as typeof fetch)
   assert.deepEqual(result.schedules.daily, [{ cron: '15 18 * * *', timezone: 'UTC' }])
+  assert.equal(result.stateUnconfirmed, true)
   assert.equal(result.creators.length, 1)
   assert.equal(result.creators[0].name, 'New')
   assert.ok(!('photos' in result.creators[0]))
   await assert.rejects(() => readCollectionReference(async () => new Response('unavailable', { status: 503 })), /HTTP 503/)
 })
+test('a disabled GitHub workflow has no active schedule even when its cron remains in YAML', async () => {
+  const fake = async (url: string) => {
+    if (url.startsWith('https://api.github.com/')) return Response.json({ workflows:
+      ['daily_sources', 'feed_collect', 'fitness_photos'].map(file => ({
+        path: '.github/workflows/' + file + '.yml', state: file === 'feed_collect' ? 'disabled_manually' : 'active',
+      })),
+    })
+    return url.endsWith('.yml') ? new Response("on:\n  schedule:\n    - cron: '00 01 * * *'") : Response.json([])
+  }
+  const result = await readCollectionReference(fake as typeof fetch)
+  assert.equal(result.stateUnconfirmed, false)
+  assert.equal(result.schedules.daily.length, 1)
+  assert.deepEqual(result.schedules.hourly, [])
+})
+
 test('collection opens the source directory for owners and a public page for guests', () => {
   const collect = sections.find(section => section.id === 'collect')!
   assert.equal(sectionLanding(collect, true), 'octp-sources')

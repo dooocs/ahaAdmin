@@ -40,15 +40,37 @@ async function readCreators(file, fetcher) {
   })
 }
 
-/** @param {typeof fetch} fetcher @returns {Promise<CollectionReference>} */
-export async function readCollectionReference(fetcher) {
-  const [scheduleEntries, base, subscriptions] = await Promise.all([
+async function workflowStates(fetcher, token) {
+  const endpoint = 'https://api.github.com/repos/dooocs/octopus/actions/workflows?per_page=100'
+  const headers = { Accept: 'application/vnd.github+json' }
+  if (token) headers.Authorization = 'Bearer ' + token
+  try {
+    const response = await fetcher(endpoint, { headers, signal: AbortSignal.timeout(6000) })
+    if (!response.ok) return new Map()
+    const { workflows: entries } = await response.json()
+    return new Map(entries.map(entry => [entry.path, entry.state]))
+  } catch {
+    return new Map()
+  }
+}
+
+/** @param {typeof fetch} fetcher @param {string} [token] @returns {Promise<CollectionReference>} */
+export async function readCollectionReference(fetcher, token = '') {
+  const [scheduleEntries, base, subscriptions, states] = await Promise.all([
     Promise.all(Object.entries(workflows).map(async ([id, file]) => [id, await readSchedules(file, fetcher)])),
     readCreators('creators.json', fetcher),
     readCreators('subscriptions.json', fetcher),
+    workflowStates(fetcher, token),
   ])
   const creators = new Map([...base, ...subscriptions].map(person => [person.key, person]))
-  return { schedules: Object.fromEntries(scheduleEntries), creators: [...creators.values()] }
+  const schedules = Object.fromEntries(scheduleEntries)
+  let stateUnconfirmed = false
+  for (const [id, file] of Object.entries(workflows)) {
+    const state = states.get('.github/workflows/' + file)
+    if (!state) stateUnconfirmed = true
+    else if (state !== 'active') schedules[id] = []
+  }
+  return { schedules, creators: [...creators.values()], stateUnconfirmed }
 }
 
 // Cache only Octopus's public workflow definitions and creator directory, never owner data.
@@ -56,12 +78,12 @@ export async function readCollectionReference(fetcher) {
 let cached
 /** @type {Promise<CollectionReference> | undefined} */
 let pending
-export function getCollectionReference(fetcher) {
+export function getCollectionReference(fetcher, token = '') {
   if (cached && cached.expires > Date.now()) return Promise.resolve(cached.value)
   if (!pending) {
-    pending = readCollectionReference(fetcher)
+    pending = readCollectionReference(fetcher, token)
       .then(value => {
-        cached = { value, expires: Date.now() + 300_000 }
+        if (!value.stateUnconfirmed) cached = { value, expires: Date.now() + 300_000 }
         return value
       })
       .finally(() => { pending = undefined })
