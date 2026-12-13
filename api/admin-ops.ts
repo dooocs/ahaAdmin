@@ -14,6 +14,8 @@ type OpsTaskId =
   | 'site.build_deploy'
   | 'site.feed_deploy'
   | 'site.people_avatars'
+  | 'sync.daily_review'
+  | 'site.daily_release'
   | 'site.full_build'
 
 interface OpsTaskSpec {
@@ -151,6 +153,17 @@ const OPS_TASKS: Record<OpsTaskId, OpsTaskSpec> = {
     validateInputs: (raw) => ({
       dry_run: asBoolStr(raw.dry_run, false),
     }),
+  },
+  'sync.daily_review': {
+    repo: 'dooocs/ahaIndexSync', workflow: 'daily-lifecycle.yml', ref: 'main',
+    validateInputs: () => ({}),
+  },
+  'site.daily_release': {
+    repo: 'dooocs/ahaIndex2', workflow: 'full-build.yml', ref: 'main',
+    validateInputs: (raw) => {
+      if (typeof raw.batch !== 'string' || !UUID_RE.test(raw.batch)) throw new Error('invalid_batch')
+      return { daily_batch: raw.batch, cleanup: 'none' }
+    },
   },
   'site.full_build': {
     repo: 'dooocs/ahaIndex2',

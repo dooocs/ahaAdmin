@@ -40,6 +40,7 @@ export const sections = [
     { id: 'display', label: '日报展示内容' },
     { id: 'site-release', label: '站点发布任务' },
     { id: 'archives', label: '归档核对' },
+    { id: 'daily-review', label: '日报清理' },
     { id: 'analytics', label: '内容表现分析' },
   ] },
   { id: 'operations', label: '运维', items: [

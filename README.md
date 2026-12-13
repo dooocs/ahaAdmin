@@ -52,3 +52,9 @@ GitHub → Settings → Developer settings → Personal access tokens → Fine-g
 node --experimental-strip-types --test tests/*.test.ts
 npm run build
 ```
+
+### 展示 → 日报清理
+
+入口为 `?page=daily-review`，只使用正式站数据。先部署 ahaIndexSync 的 20261213060000 迁移及 ahaIndex2 的 meet-api/daily-review 和全量发布工作流，再上线此页面。站主会话通过现有 admin-ops 与 Edge Function 双重验证。使用现有 GH_OPS_PAT 调度指定的 Sync 和站点工作流，浏览器不接触服务密钥。
+
+确认清单仅创建待发布批次。未查到记录的文章默认不选。发布按钮只传批准过的批次 UUID，服务端复核清单后才执行。恢复同样要确认及发布，恢复后的文章标记为人工保留。清理审批仅在采集当日有效，重新采集会撤销旧审批。任务提交后可在工作流记录核实进度。若发布状态未定，先检查原任务及回滚结果，不重复调度。
