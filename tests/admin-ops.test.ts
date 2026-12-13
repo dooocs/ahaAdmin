@@ -482,3 +482,18 @@ test('collection reference requires an owner session and reads only public Octop
     for (const file of files) assert.equal(file.headers.Authorization, undefined)
   })
 })
+
+test('daily review and release dispatch only accept a reviewed batch id on main', async () => {
+  await withMockRuntime({}, async calls => {
+    const dispatch = (task: string, inputs: Record<string,string>) =>
+      adminOpsEndpoint.fetch(makeRequest({action:'dispatch', task, inputs}))
+    assert.equal((await dispatch('site.daily_release',{batch:'abc'})).status,400)
+    assert.equal((await dispatch('sync.daily_review',{cleanup:'delete'})).status,200)
+    assert.equal((await dispatch('site.daily_release',{batch:ADMIN_UID,cleanup:'delete',ref:'other'})).status,200)
+    const releases=calls.filter(c=>c.url.endsWith('/dispatches'))
+    assert.equal(releases.length,2)
+    assert.ok(releases[0].url.includes('ahaIndexSync/actions/workflows/daily-lifecycle.yml'))
+    assert.deepEqual(releases[0].body,{ref:'main'})
+    assert.deepEqual(releases[1].body,{ref:'main',inputs:{daily_batch:ADMIN_UID,cleanup:'none'}})
+  })
+})

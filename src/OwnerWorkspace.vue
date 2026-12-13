@@ -20,6 +20,7 @@ import PromptsPage from '@/pages/PromptsPage.vue'
 import RankingPage from '@/pages/RankingPage.vue'
 import SystemSettingsPage from '@/pages/SystemSettingsPage.vue'
 import PipelineRunsPage from '@/pages/PipelineRunsPage.vue'
+import DailyReviewPage from '@/pages/DailyReviewPage.vue'
 import AnalyticsPage from '@/pages/AnalyticsPage.vue'
 
 const props = defineProps<{ logDate?: string }>()
@@ -68,6 +69,7 @@ function openDisplayForDate(date: string) {
       <RankingPage v-if="currentTab === 'ranking'" />
       <SystemSettingsPage v-if="currentTab === 'cfgsettings'" @navigate="navigateToTab" />
       <PipelineRunsPage v-if="currentTab === 'runs'" @open-octopus-logs="openOctopusRunLogs" />
+      <DailyReviewPage v-if="currentTab === 'daily-review'" />
       <AnalyticsPage v-if="currentTab === 'analytics'" />
     </div>
 
