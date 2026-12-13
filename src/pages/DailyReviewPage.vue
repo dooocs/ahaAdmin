@@ -7,7 +7,7 @@ const labels = {
   OFFLINE_CANDIDATE: '零点击候选',
   NO_RECORD: '未查到记录',
   PROTECTED: '保护期',
-  KEEP: '有点击',
+  KEEP: '阅读保护',
   DATA_ABNORMAL: '待核实',
   MANUAL_KEEP: '人工保留',
 }
@@ -18,6 +18,10 @@ type Row = {
   dates: string[]
   first_public: string | null
   last_click: string | null
+  ga4_views: number
+  ga4_engaged: boolean
+  site_clicks: number
+  original_clicks: number
   clicks: number
   impressions: number
   decision: Tag
@@ -171,7 +175,7 @@ function download() {
       .replaceAll('"', '""') +
     '"'
   const lines = [
-    ['文章 ID', '标题', '涉及日期', '曝光', '点击', '最后点击', '判断'],
+    ['文章 ID', '标题', '涉及日期', '搜索曝光', '搜索点击', '最近搜索点击', 'GA4 详情页浏览', 'GA4 互动会话', '站内打开', '原文点击', '判断'],
     ...rows.value.map((r) => [
       r.id,
       r.title,
@@ -179,6 +183,10 @@ function download() {
       r.impressions,
       r.clicks,
       r.last_click,
+      r.ga4_views,
+      r.ga4_engaged ? '有' : '无',
+      r.site_clicks,
+      r.original_clicks,
       labels[r.decision],
     ]),
   ]
@@ -200,7 +208,7 @@ onMounted(() => run(refresh))
     <header>
       <div>
         <h1>日报清理</h1>
-        <p>正式站 · 网页搜索 90 天 · 新文章保护 28 天</p>
+        <p>正式站 · 近 90 天 · 新文章保护 28 天</p>
       </div>
       <div class="actions">
         <button :disabled="busy" @click="run(refresh)">刷新</button>
@@ -219,6 +227,7 @@ onMounted(() => run(refresh))
         <span v-else>尚无可执行的清理报告，网站保持原状。</span>
       </div>
       <template v-if="review && plan">
+        <p>文章详情页在 GA4 中浏览满 10 次，或有互动会话、Google 搜索点击、站内打开、原文点击，任一项满足即保留。</p>
         <div class="metrics">
           <div>
             <span>去重文章</span><strong>{{ review.items.length }}</strong>
@@ -304,9 +313,11 @@ onMounted(() => run(refresh))
             <thead>
               <tr>
                 <th>文章 / 所属日报</th>
-                <th>曝光</th>
-                <th>点击</th>
-                <th>最近点击</th>
+                <th>搜索曝光</th>
+                <th>搜索点击</th>
+                <th>最近搜索点击</th>
+                <th>GA4 浏览 / 互动</th>
+                <th>站内打开 / 原文点击</th>
                 <th>判断</th>
               </tr>
             </thead>
@@ -327,6 +338,8 @@ onMounted(() => run(refresh))
                 <td>{{ r.decision === 'NO_RECORD' ? '—' : r.impressions }}</td>
                 <td>{{ r.decision === 'NO_RECORD' ? '—' : r.clicks }}</td>
                 <td>{{ r.last_click || '—' }}</td>
+                <td>{{ r.ga4_views }} / {{ r.ga4_engaged ? '有' : '无' }}</td>
+                <td>{{ r.site_clicks }} / {{ r.original_clicks }}</td>
                 <td>{{ labels[r.decision] }}</td>
               </tr>
             </tbody>
