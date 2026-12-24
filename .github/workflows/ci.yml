@@ -29,4 +29,8 @@ jobs:
         run: npm test
 
       - name: Type-check and build production bundle
+        env:
+          VITE_AHA_ALIYUN_SUPABASE_URL: https://admin-ci-fixture.supabase.co
+          VITE_AHA_ALIYUN_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_fixture
+          VITE_AHA_ALIYUN_ADMIN_USER_IDS: 00000000-0000-4000-8000-000000000001
         run: npm run build
