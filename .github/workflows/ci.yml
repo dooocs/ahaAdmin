@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit and security contract tests
+        run: npm test
+
+      - name: Type-check and build production bundle
+        env:
+          VITE_AHA_ALIYUN_SUPABASE_URL: https://admin-ci-fixture.supabase.co
+          VITE_AHA_ALIYUN_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_fixture
+          VITE_AHA_ALIYUN_ADMIN_USER_IDS: 00000000-0000-4000-8000-000000000001
+        run: npm run build
