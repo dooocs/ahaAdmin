@@ -2408,6 +2408,90 @@
     "description": "抓取过去 N 小时内发布的 Show HN 帖子（HN Algolia API），按 points 取 top N。"
   },
   {
+    "scraper": "shutdowns",
+    "label": "产品关闭",
+    "group": "Monitor",
+    "default_source_type": "shutdown",
+    "default_item_type": "article",
+    "input_schema_version": 1,
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "source",
+        "fetch",
+        "filters",
+        "enrich"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "news_url": {
+              "type": "string"
+            },
+            "source_tag": {
+              "type": "string"
+            },
+            "metadata": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
+        },
+        "fetch": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "limit": {
+              "type": "integer"
+            }
+          }
+        },
+        "filters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        },
+        "enrich": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "enum": []
+              },
+              "when": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    "default_input": {
+      "source": {
+        "news_url": "",
+        "source_tag": "产品关闭"
+      },
+      "fetch": {
+        "limit": 60
+      },
+      "filters": {},
+      "enrich": []
+    },
+    "required_secrets": [],
+    "supported_enrichers": [],
+    "rate_limit": {},
+    "description": "按 shutdowns_ 来源独立采集今日正式关停与新宣布停服的产品线索"
+  },
+  {
     "scraper": "trustmrr",
     "label": "TrustMRR",
     "group": "Indie",
